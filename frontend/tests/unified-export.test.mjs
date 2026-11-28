@@ -94,7 +94,7 @@ test('offline editor supports large focused text fields and read-only ID IP port
   assert.match(html, /id="tab-config">장비 설정/);
   assert.match(html, /function renderConfiguration\(\)/);
   assert.match(html, /data\.system_configuration/);
-  assert.match(html, /'readonly'/);
+  assert.match(html, /<span class="pill">조회 전용<\/span>/);
   assert.match(html, /조회 전용/);
   assert.match(html, /data-config-view/);
 });
