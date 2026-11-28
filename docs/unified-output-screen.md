@@ -2,6 +2,14 @@
 
 통합 출력은 `main`에 반영되어 있으며, 협력사 송수신 범위 제한 기능을 추가합니다.
 
+## 협력업체 오프라인 패키지 개선
+
+- **필드 확장:** 오프라인 HTML의 `메시지 / Enum → 필드 정의`에서 용도·범위·단위·비고(및 Enum 설명) 입력칸에 포커스를 주면 편집창이 크게 표시되며, 입력을 마치면 원래 테이블 크기로 돌아옵니다.
+- **하위 구조체:** 노드에 연결된 메시지의 MESSAGE/ENUM 참조는 기존처럼 재귀적으로 자동 포함합니다. 단독 미연결 구조체는 `노드 선택 → JSON → 하부 구조체 · 미연결 메시지 추가`에서 직접 체크할 수 있습니다. 선택한 구조체가 또 다른 STRUCT/Enum을 참조하면 연쇄 포함합니다.
+- **장비 설정:** 노드 JSON의 `system_configuration`에 선택 노드의 Device ID/탑재 HW/Hostname/SW·HW ID, IP·NIC, TCP/UDP PORT 바인딩, 선택된 노드 양쪽 사이의 통신 연결을 넣습니다. 미선택 노드의 IP/PORT/연결은 포함하지 않습니다.
+- **조회 전용:** 오프라인 편집기의 `장비 설정` 탭에서 `장비·SW / IP·NIC / PORT / 통신 연결`을 조회합니다. 설정은 JSON 출력 시점 스냅샷이며, 협력사 JSON 재반영 시 원본 장비 설정을 수정하지 않습니다. 예전 JSON에는 정보 없음 안내를 표시합니다.
+- **호환성:** 기존 협력사 JSON 본문 메시지/노드 구조, 부분 업데이트 기준, 전체/태그 출력, 오프라인 저장 동작은 변경하지 않습니다. 노드 JSON API의 `extra_message_ids`는 생략 시 빈 목록입니다.
+
 ## 화면
 
 출력 메뉴를 다음 두 영역으로 구성합니다.
@@ -34,7 +42,7 @@
 노드 POST 요청 JSON:
 
 ```json
-{"target_ids": [1, 2], "direction": "all", "restrict_relations": true}
+{"target_ids": [1, 2], "direction": "all", "restrict_relations": true, "extra_message_ids": [101, 102]}
 ```
 
 `direction`은 `tx`, `rx`, `all` 중 하나입니다.
