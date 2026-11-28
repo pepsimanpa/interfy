@@ -13,11 +13,12 @@ from app.database import Base
 from app.models import (
     User, Project, IntegrationTarget, Message, MessageField, MessageEnumValue,
     MessageTxTargetItem, MessageRxTargetItem,
+    SystemNodeProfile, SystemIpAssignment, SystemPortBinding, SystemTransportConnection,
 )
 from app.routers.export import (
     SelectedNodeExportRequest, selected_node_messages, export_selected_nodes,
 )
-from app.routers.collaboration import build_partner_package, PartnerExportRequest
+from app.routers.collaboration import build_partner_package, PartnerExportRequest, export_partner_package, _selected_system_configuration
 from app.routers.partial_update import _partner_relation_baseline, _prepare_partial_messages, _load_existing_messages, apply_partial_update
 from app.routers.project_json import export_project_json
 
@@ -248,6 +249,127 @@ class UnifiedExportTests(unittest.TestCase):
             "REPLACE", "REPLACE", "PARTIAL", baseline,
         )[0]
         self.assertEqual(same_again["rx_targets"], ["Node_D", "Node_F"])
+
+
+
+    def test_optional_unlinked_struct_and_referenced_child_are_in_partner_json(self):
+        extra = Message(
+            project_id=self.project.id, name="Orphan", struct_name="T_ORPHAN",
+            period="비주기", definition_type="STRUCT",
+        )
+        child = Message(
+            project_id=self.project.id, name="Sub", struct_name="T_CHILD",
+            period="비주기", definition_type="STRUCT",
+        )
+        self.db.add_all([extra, child])
+        self.db.flush()
+        self.db.add(MessageField(
+            message_id=extra.id, name="child", variable_name="child",
+            type="T_CHILD", type_kind="MESSAGE", ref_message_id=child.id,
+            order_index=1,
+        ))
+        self.db.commit()
+        plain = export_partner_package(
+            self.project.id, PartnerExportRequest(target_ids=[self.a.id]),
+            db=self.db, current_user=self.user,
+        )
+        self.assertNotIn("T_ORPHAN", {m["struct_name"] for m in json.loads(plain.body)["messages"]})
+
+        response = export_partner_package(
+            self.project.id,
+            PartnerExportRequest(target_ids=[self.a.id], extra_message_ids=[extra.id]),
+            db=self.db, current_user=self.user,
+        )
+        package = json.loads(response.body)
+        names = {m["struct_name"] for m in package["messages"]}
+        self.assertTrue({"T_SENT", "T_SHARED", "T_ORPHAN", "T_CHILD"}.issubset(names))
+        self.assertEqual(package["collaboration"]["base_messages"], package["messages"])
+        with self.assertRaises(HTTPException) as error:
+            export_partner_package(
+                self.project.id, PartnerExportRequest(
+                    target_ids=[self.a.id], extra_message_ids=[999999],
+                ), db=self.db, current_user=self.user,
+            )
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_partner_system_configuration_contains_only_selected_node_settings(self):
+        other_node = IntegrationTarget(project_id=self.project.id, name="Node_SECRET")
+        self.db.add(other_node)
+        self.db.flush()
+        self.db.add_all([
+            SystemNodeProfile(project_id=self.project.id, node_id=self.a.id,
+                              device_id=7, hostname="A-HOST", hardware_name="HW-A"),
+            SystemNodeProfile(project_id=self.project.id, node_id=other_node.id,
+                              device_id=999, hostname="SECRET-HOST"),
+        ])
+        self.db.flush()
+        a_ip = SystemIpAssignment(
+            project_id=self.project.id, node_id=self.a.id,
+            interface_name="eth0", ip_address="192.168.50.10",
+            is_reserved=False, note="a-link",
+        )
+        b_ip = SystemIpAssignment(
+            project_id=self.project.id, node_id=self.b.id,
+            interface_name="eth1", ip_address="192.168.50.20",
+            is_reserved=False, note="b-link",
+        )
+        secret_ip = SystemIpAssignment(
+            project_id=self.project.id, node_id=other_node.id,
+            interface_name="eth0", ip_address="10.99.0.1",
+            is_reserved=False, note="secret-link",
+        )
+        self.db.add_all([a_ip, b_ip, secret_ip])
+        self.db.flush()
+        a_port = SystemPortBinding(
+            project_id=self.project.id, ip_assignment_id=a_ip.id,
+            protocol="TCP", port_mode="FIXED", port=15010, description="Status",
+        )
+        b_port = SystemPortBinding(
+            project_id=self.project.id, ip_assignment_id=b_ip.id,
+            protocol="TCP", port_mode="AUTO", port=None, description="Dynamic",
+        )
+        secret_port = SystemPortBinding(
+            project_id=self.project.id, ip_assignment_id=secret_ip.id,
+            protocol="TCP", port_mode="FIXED", port=9999, description="Secret",
+        )
+        self.db.add_all([a_port, b_port, secret_port])
+        self.db.flush()
+        self.db.add_all([
+            SystemTransportConnection(
+                project_id=self.project.id, server_ip_id=a_ip.id,
+                client_ip_id=b_ip.id, server_port=15010, client_port=None,
+                server_binding_id=a_port.id, client_binding_id=b_port.id,
+                protocol="TCP", note="A-B",
+            ),
+            SystemTransportConnection(
+                project_id=self.project.id, server_ip_id=a_ip.id,
+                client_ip_id=secret_ip.id, server_port=15010, client_port=9999,
+                server_binding_id=a_port.id, client_binding_id=secret_port.id,
+                protocol="TCP", note="A-SECRET",
+            ),
+        ])
+        self.db.commit()
+
+        response = export_partner_package(
+            self.project.id,
+            PartnerExportRequest(
+                target_ids=[self.a.id, self.b.id], restrict_relations=True,
+            ), db=self.db, current_user=self.user,
+        )
+        package = json.loads(response.body)
+        config = package["system_configuration"]
+        self.assertTrue(config["readonly"])
+        self.assertEqual({n["name"] for n in config["nodes"]}, {"Node_A", "Node_B"})
+        self.assertEqual(next(n["device_id"] for n in config["nodes"] if n["name"] == "Node_A"), 7)
+        self.assertEqual({ip["ip_address"] for ip in config["ip_assignments"]},
+                         {"192.168.50.10", "192.168.50.20"})
+        self.assertEqual({b["port_mode"] for b in config["port_bindings"]}, {"FIXED", "AUTO"})
+        self.assertEqual(len(config["connections"]), 1)
+        self.assertEqual(config["connections"][0]["note"], "A-B")
+        self.assertNotIn("is_reserved", config["ip_assignments"][0])
+        serialized = json.dumps(config)
+        for hidden in ["Node_SECRET", "SECRET-HOST", "10.99.0.1", "9999", "A-SECRET"]:
+            self.assertNotIn(hidden, serialized)
 
 
 
