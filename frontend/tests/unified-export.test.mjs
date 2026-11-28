@@ -60,7 +60,7 @@ test('optional JSON-only scoped relationships are forwarded to the backend', () 
   assert.match(ui, /const \[restrictRelations, setRestrictRelations\] = useState\(false\)/);
   assert.match(ui, /format === 'json' && \(/);
   assert.match(ui, /선택한 노드의 송수신 관계만 포함/);
-  assert.match(ui, /\{ restrict_relations: restrictRelations \}/);
+  assert.match(ui, /restrict_relations: restrictRelations/);
   assert.match(css, /\.unified-export-restrict-relations \{/);
 });
 
@@ -71,4 +71,30 @@ test('partial update offers ignore, selective delta merge and explicit overwrite
   assert.match(main, /<option value="REPLACE">덮어쓰기 \(JSON 기준\)<\/option>/);
   assert.match(main, /relationMode === 'REPLACE' && !confirm\(/);
   assert.match(main, /'relation_mode', relationMode/);
+});
+
+
+test('unlinked structure picker exports additional message IDs without changing code exports', () => {
+  assert.match(main, /messages=\{messages\}/);
+  assert.match(ui, /messages = \[\]/);
+  assert.match(ui, /unlinkedDefinitions = useMemo/);
+  assert.match(ui, /extra_message_ids: extraMessageIds/);
+  assert.match(ui, /하부 구조체 · 미연결 메시지 추가/);
+  assert.match(ui, /선택 노드의 메시지가 참조하는 구조체·Enum은 자동 포함됩니다/);
+  assert.match(ui, /format === 'json' \? \{/);
+  assert.match(css, /\.unified-export-extra-list \{/);
+});
+
+test('offline editor supports large focused text fields and read-only ID IP port views', () => {
+  const html = readFileSync(new URL('../public/Interfy-Partner-Editor.html', import.meta.url), 'utf8');
+  assert.match(html, /textarea\.field-expand:focus/);
+  assert.match(html, /data-prop="value_range"/);
+  assert.match(html, /class="field-range field-expand"/);
+  assert.match(html, /\['purpose','unit','note','description'\]\.includes\(prop\)/);
+  assert.match(html, /id="tab-config">장비 설정/);
+  assert.match(html, /function renderConfiguration\(\)/);
+  assert.match(html, /data\.system_configuration/);
+  assert.match(html, /'readonly'/);
+  assert.match(html, /조회 전용/);
+  assert.match(html, /data-config-view/);
 });
