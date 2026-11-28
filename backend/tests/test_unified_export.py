@@ -21,6 +21,7 @@ from app.routers.export import (
 from app.routers.collaboration import build_partner_package, PartnerExportRequest, export_partner_package, _selected_system_configuration
 from app.routers.partial_update import _partner_relation_baseline, _prepare_partial_messages, _load_existing_messages, apply_partial_update
 from app.routers.project_json import export_project_json
+from app.services.exporters import render_header, _header_decimal_literal
 
 
 class UnifiedExportTests(unittest.TestCase):
@@ -116,6 +117,48 @@ class UnifiedExportTests(unittest.TestCase):
                 self.project.id, "invalid", payload, db=self.db, current_user=self.user,
             )
         self.assertEqual(exc.exception.status_code, 422)
+
+    def test_header_macros_are_decimal_literals_and_nonperiodic_is_zero(self):
+        self.sent.infocode = "0008"
+        self.sent.period = "0050"
+        self.received.infocode = "123"
+        self.received.period = "비주기"
+        self.db.flush()
+
+        content = render_header("Scope Test", [self.sent, self.received], "SCOPE")
+        self.assertIn("#define T_SENT_INFOCODE 8\n", content)
+        self.assertIn("#define T_SENT_PERIOD 50\n", content)
+        self.assertIn("#define T_RECEIVED_INFOCODE 123\n", content)
+        self.assertIn("#define T_RECEIVED_PERIOD 0\n", content)
+        self.assertNotIn('#define T_SENT_INFOCODE "', content)
+        self.assertNotIn('#define T_SENT_PERIOD "', content)
+        self.assertEqual(_header_decimal_literal(None, period=True), "0")
+        self.assertEqual(_header_decimal_literal("000", period=True), "0")
+        with self.assertRaises(ValueError):
+            _header_decimal_literal("not-a-number")
+
+    def test_header_comments_flatten_newlines_without_affecting_field_metadata(self):
+        self.sent.name = "상태\n정보"
+        self.sent.period = "비주기"
+        field = next(field for field in self.sent.fields if field.name == "status")
+        field.purpose = "첫째 줄\n둘째 줄"
+        field.value_range = "0~10\r\n11~20"
+        field.note = "검토\t대상"
+        field.description = "상세\n설명"
+        self.ref.enum_values[0].description = "정상\n동작"
+        self.db.flush()
+
+        content = render_header("Scope Test", [self.sent, self.ref], "SCOPE")
+        self.assertIn("// 상태 정보\n", content)
+        self.assertIn("// 정상 동작\n", content)
+        line = next(line for line in content.splitlines() if " status;" in line)
+        self.assertIn("용도: 첫째 줄 둘째 줄", line)
+        self.assertIn("허용값: 0~10 11~20", line)
+        self.assertIn("비고: 검토 대상", line)
+        self.assertIn("상세 설명", line)
+        self.assertNotIn("\\n", line)
+        self.assertEqual(field.purpose, "첫째 줄\n둘째 줄")
+        self.assertEqual(field.value_range, "0~10\r\n11~20")
 
     def test_partner_json_direction_respects_selected_node_roles(self):
         sample = {
