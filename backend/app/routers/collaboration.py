@@ -19,9 +19,10 @@ from sqlalchemy.exc import IntegrityError
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import Project, IntegrationTarget, User, Message, MessageField, MessageEnumValue, MessageGroupItem, MessageLabelItem, MessageTxLabelItem, MessageRxLabelItem, MessageTxTargetItem, MessageRxTargetItem, MessageChangeHistory, ChangeType
+from ..models import Project, IntegrationTarget, User, Message, MessageField, MessageEnumValue, MessageGroupItem, MessageLabelItem, MessageTxLabelItem, MessageRxLabelItem, MessageTxTargetItem, MessageRxTargetItem, MessageChangeHistory, ChangeType, SystemNodeProfile, SystemIpAssignment, SystemPortBinding, SystemTransportConnection
 from .project_json import export_project_json, _json_response, _safe_filename_part, _load_project_json
 from .backups import _create_project_backup
+from .system_configuration import _read_profile, _read_assignment, _read_binding, _read_connection
 
 
 router = APIRouter(tags=["collaboration"])
@@ -31,10 +32,11 @@ class PartnerExportRequest(BaseModel):
     target_ids: list[int] = Field(min_length=1)
     direction: str = "all"  # "tx", "rx" or "all"; old clients default to both
     restrict_relations: bool = False  # Opt-in: expose only selected nodes in TX/RX lists.
+    extra_message_ids: list[int] = Field(default_factory=list)  # Optional unlinked STRUCT/Enum definitions.
 
 
 
-def build_partner_package(project_data: dict[str, Any], selected_names: list[str], node_ids: dict[str, int] | None = None, project_id: int | None = None, message_ids: dict[str, int] | None = None, direction: str = "all", restrict_relations: bool = False) -> dict[str, Any]:
+def build_partner_package(project_data: dict[str, Any], selected_names: list[str], node_ids: dict[str, int] | None = None, project_id: int | None = None, message_ids: dict[str, int] | None = None, direction: str = "all", restrict_relations: bool = False, extra_message_names: list[str] | None = None) -> dict[str, Any]:
     """Pure subset builder, also useful from regression tests."""
     direction = (direction or "all").strip().lower()
     if direction not in {"tx", "rx", "all"}:
@@ -51,6 +53,11 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
         })
     ]
     included = {row["struct_name"].lower() for row in initial}
+    additional = {str(name).lower() for name in (extra_message_names or [])}
+    unknown = additional - indexed.keys()
+    if unknown:
+        raise HTTPException(status_code=422, detail="프로젝트에 없는 추가 구조체가 포함되어 있습니다.")
+    included.update(additional)
     pending = list(included)
     while pending:
         row = indexed.get(pending.pop())
@@ -114,6 +121,48 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
     return package
 
 
+def _selected_system_configuration(db: Session, project_id: int, selected_node_ids: set[int]) -> dict[str, Any]:
+    """Read-only offline snapshot. Never expose another node's IP or binding."""
+    nodes = db.query(IntegrationTarget).filter(
+        IntegrationTarget.project_id == project_id,
+        IntegrationTarget.id.in_(selected_node_ids),
+    ).order_by(IntegrationTarget.name.asc()).all()
+    names = {node.id: node.name for node in nodes}
+    profiles = {
+        row.node_id: row
+        for row in db.query(SystemNodeProfile).filter(
+            SystemNodeProfile.project_id == project_id,
+            SystemNodeProfile.node_id.in_(selected_node_ids),
+        ).all()
+    }
+    allocations = db.query(SystemIpAssignment).filter(
+        SystemIpAssignment.project_id == project_id,
+        SystemIpAssignment.node_id.in_(selected_node_ids),
+    ).order_by(SystemIpAssignment.ip_address.asc()).all()
+    ip_ids = {row.id for row in allocations}
+    ips = {row.id: row for row in allocations}
+    bindings = db.query(SystemPortBinding).filter(
+        SystemPortBinding.project_id == project_id,
+        SystemPortBinding.ip_assignment_id.in_(ip_ids),
+    ).order_by(SystemPortBinding.id.asc()).all()
+    connections = db.query(SystemTransportConnection).filter(
+        SystemTransportConnection.project_id == project_id,
+        SystemTransportConnection.server_ip_id.in_(ip_ids),
+        SystemTransportConnection.client_ip_id.in_(ip_ids),
+    ).order_by(SystemTransportConnection.id.asc()).all()
+    # A connection is included only if BOTH endpoints belong to exported nodes.
+    return {
+        "readonly": True,
+        "nodes": [_read_profile(node, profiles.get(node.id)) for node in nodes],
+        "ip_assignments": [
+            {key: value for key, value in _read_assignment(row, names).items() if key != "is_reserved"}
+            for row in allocations
+        ],
+        "port_bindings": [_read_binding(row, ips, names) for row in bindings],
+        "connections": [_read_connection(row, ips, names) for row in connections],
+    }
+
+
 @router.post("/projects/{project_id}/collaboration/export")
 def export_partner_package(
     project_id: int,
@@ -137,10 +186,16 @@ def export_partner_package(
     node_ids = {node.name.lower(): node.id for node in all_nodes}
     all_messages = db.query(Message).filter(Message.project_id == project_id).all()
     message_ids = {(message.struct_name or message.name).lower(): message.id for message in all_messages}
+    allowed_extra = {message.id: (message.struct_name or message.name) for message in all_messages}
+    invalid_extra = set(payload.extra_message_ids) - allowed_extra.keys()
+    if invalid_extra:
+        raise HTTPException(status_code=422, detail="현재 프로젝트에 없는 구조체가 선택되어 있습니다.")
     content = build_partner_package(
         project_data, [target.name for target in targets], node_ids, project_id,
         message_ids, direction=payload.direction, restrict_relations=payload.restrict_relations,
+        extra_message_names=[allowed_extra[key] for key in set(payload.extra_message_ids)],
     )
+    content["system_configuration"] = _selected_system_configuration(db, project_id, ids)
     base = _safe_filename_part(project.acronym or project.name or "interfy")
     return _json_response(content, f"{base}-partner-package.json")
 
