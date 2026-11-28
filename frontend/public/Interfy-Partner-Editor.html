@@ -44,6 +44,9 @@ main{overflow:auto;padding:20px 22px 50px;min-width:0}.editor{max-width:1060px}
 .resizable-table .col-resizer:hover,.resizable-table .col-resizer.dragging{background:rgba(130,176,215,.45)}
 .resizable-table td{overflow:hidden}
 .resizable-table td input,.resizable-table td select,.resizable-table td textarea{width:100%;min-width:0;max-width:100%}
+.resizable-table td textarea.field-expand{min-height:36px;height:38px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.resizable-table td textarea.field-expand:focus{position:fixed;z-index:1100;top:clamp(90px,20vh,190px);left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 40px))!important;max-width:none!important;min-width:0!important;height:min(320px,55vh);min-height:180px;padding:14px;border:2px solid #82b0d7;border-radius:9px;background:#232b34;color:#f1f5f9;box-shadow:0 18px 55px rgba(0,0,0,.75);resize:both;outline:none}
+.resizable-table td textarea.field-range{height:112px;min-height:112px}
 .resizable-table .field-range-cell{min-width:0}
 .resizable-table .field-range{width:100%;min-width:0;resize:vertical}
 .resizable-table td .controls{white-space:nowrap}
@@ -277,7 +280,11 @@ function renderMessage(){
  var rows=isEnum?m.enum_values:m.fields;
  var headers=isEnum?['이름','정수 값','설명','순서']:['필드명','종류','자료형/참조','배열 차원','용도','범위','단위','비고','순서'];
  var body=rows.map(function(f,i){
-  function cell(prop,val){return '<td><input data-row="'+i+'" data-prop="'+prop+'" value="'+esc(val==null?'':val)+'"></td>';}
+  function cell(prop,val){
+   if(['purpose','unit','note','description'].includes(prop))
+    return '<td><textarea class="field-expand" rows="1" data-row="'+i+'" data-prop="'+prop+'" title="클릭하면 입력창 확대" aria-label="'+esc(headers[['name','value','description','order'].includes(prop)?2:Math.max(0,['name','type_kind','data_type','array_dimensions','purpose','value_range','unit','note'].indexOf(prop))]||prop)+'">'+esc(val==null?'':val)+'</textarea></td>';
+   return '<td><input data-row="'+i+'" data-prop="'+prop+'" value="'+esc(val==null?'':val)+'"></td>';
+  }
   var middle='';
   if(isEnum) middle=cell('name',f.name)+cell('value',f.value)+cell('description',f.description);
   else{
@@ -286,7 +293,7 @@ function renderMessage(){
    middle=cell('name',f.name)+'<td><select data-row="'+i+'" data-prop="type_kind">'+options(['BASIC','MESSAGE','ENUM'],kind)+'</select></td>'+ 
     '<td><select data-row="'+i+'" data-prop="data_type">'+options(choices,f.data_type||f.ref_message||'')+'</select></td>'+ 
     cell('array_dimensions',f.array_dimensions||'')+cell('purpose',f.purpose||'')+
-    '<td class="field-range-cell"><textarea class="field-range" rows="4" data-row="'+i+'" data-prop="value_range" title="범위 상세 입력 (여러 줄 가능)" placeholder="값 범위, 조건, 제약사항을 여러 줄로 입력">'+esc(f.value_range||'')+'</textarea></td>'+
+    '<td class="field-range-cell"><textarea class="field-range field-expand" rows="4" data-row="'+i+'" data-prop="value_range" title="범위 상세 입력 (여러 줄 가능)" placeholder="값 범위, 조건, 제약사항을 여러 줄로 입력">'+esc(f.value_range||'')+'</textarea></td>'+
     cell('unit',f.unit||'')+cell('note',f.note||'');
   }
   return '<tr>'+middle+'<td><div class="controls"><button data-action="up" data-row="'+i+'" title="위로">↑</button><button data-action="down" data-row="'+i+'" title="아래로">↓</button><button class="danger" data-action="remove-row" data-row="'+i+'" title="삭제">×</button></div></td></tr>';
@@ -296,7 +303,7 @@ function renderMessage(){
  var tableWidth=widths.reduce(function(total,w){return total+w;},0);
  var fields='<div class="panel"><div class="panel-head"><h3>'+(isEnum?'Enum 값':'필드 정의')+' ('+rows.length+')</h3><button data-action="add-row">+ 추가</button></div>'+ 
  '<div class="table-wrap"><table class="resizable-table" data-table-kind="'+layoutKey+'" style="width:'+tableWidth+'px">'+colgroup+'<thead><tr>'+headers.map(function(x,i){return '<th>'+esc(x)+'<span class="col-resizer" data-resize-col="'+i+'" title="드래그하여 열 너비 조절"></span></th>';}).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+ 
- '<p class="hint" style="margin-top:10px">열 제목 오른쪽 경계를 드래그하여 너비를 조절할 수 있습니다. 필드 순서는 ↑/↓ 버튼으로 바꿀 수 있습니다.</p></div>';
+ '<p class="hint" style="margin-top:10px">열 제목 오른쪽 경계를 드래그하여 너비를 조절할 수 있습니다. 용도·범위·단위·비고 칸은 클릭하면 확대됩니다. 필드 순서는 ↑/↓ 버튼으로 바꿀 수 있습니다.</p></div>';
  return top+metadata+relations+fields;
 }
 function add(){
