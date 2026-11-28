@@ -815,7 +815,7 @@ function MessageManagementPage({ api, me, projectId, onBackToProjects, onLogout,
             me={me}
           />
         )}
-        {activePanel === 'groups' && <ExportPanel api={api} project={project} labels={labels} integrationTargets={integrationTargets} onOpenPartialUpdate={() => changePanel('partialUpdate')} />}
+        {activePanel === 'groups' && <ExportPanel api={api} project={project} labels={labels} integrationTargets={integrationTargets} messages={messages} onOpenPartialUpdate={() => changePanel('partialUpdate')} />}
         {activePanel === 'history' && <HistoryPanel api={api} projectId={projectId} history={history} backups={backups} backupEvents={backupEvents} onReload={async () => { await Promise.all([loadHistory(), loadBackups(), loadBackupEvents()]); }} onRestored={refreshAll} />}
         {activePanel === 'account' && <AccountPanel api={api} me={me} onLogout={onLogout} />}
       </main>
@@ -4606,12 +4606,13 @@ function HistoryDetail({ history }) {
   );
 }
 
-function ExportPanel({ api, project, labels = [], integrationTargets = [], onOpenPartialUpdate }) {
+function ExportPanel({ api, project, labels = [], integrationTargets = [], messages = [], onOpenPartialUpdate }) {
   return (
     <UnifiedExportPanel
       project={project}
       labels={labels}
       integrationTargets={integrationTargets}
+      messages={messages}
       apiBase={API_BASE}
       onOpenPartialUpdate={onOpenPartialUpdate}
     />
