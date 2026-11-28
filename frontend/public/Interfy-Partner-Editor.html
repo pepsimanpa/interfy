@@ -75,6 +75,11 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 .node-diagram .node-select:hover .hub,.node-diagram .node-select:focus-visible .hub{stroke:#ffcf7d;stroke-width:2.5}
 .field-range{width:290px;min-width:240px;min-height:112px;line-height:1.6;resize:both;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}
 .field-range-cell{min-width:265px;vertical-align:top}
+.config-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:15px}
+.config-tabs button.active{background:#355a7a;border-color:#82b0d7}
+.config-table{min-width:650px;font-size:12px}
+.config-table th,.config-table td{padding:9px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}
+.config-note{margin:0 0 14px;color:#a0a3aa;font-size:12px}
 .node-diagram text{fill:#e1e9f0;font-size:12px;pointer-events:none}
 .node-diagram .dim{fill:#9eacba;font-size:10px}
 .node-diagram .lane-in{fill:#83d7cb}.node-diagram .lane-out{fill:#a0c7f5}
@@ -94,7 +99,7 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 <div class="notice">인터넷 연결 없이 동작합니다. Chrome·Edge에서는 JSON 저장 시 열었던 원본 파일에 덮어씁니다(브라우저 쓰기 권한 필요). 미지원 브라우저에서는 파일 선택 또는 다운로드로 저장합니다.</div>
 <div class="layout">
   <aside>
-    <nav><button class="active" id="tab-nodes">노드</button><button id="tab-messages">메시지 / Enum</button></nav>
+    <nav><button class="active" id="tab-nodes">노드</button><button id="tab-messages">메시지 / Enum</button><button id="tab-config">장비 설정</button></nav>
     <div class="sidebar-tools"><input id="search" placeholder="이름 검색"><button id="add" title="현재 항목 추가">+ 추가</button></div>
     <div id="list" class="list"></div>
   </aside>
@@ -104,7 +109,7 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 <script>
 'use strict';
 (function(){
-var data=null, tab='nodes', active=-1, selectedEdge=null, dirty=false, filename='interfy-partner-edited.json', fileHandle=null, saving=false;
+var data=null, tab='nodes', configTab='nodes', active=-1, selectedEdge=null, dirty=false, filename='interfy-partner-edited.json', fileHandle=null, saving=false;
 var tableWidths={STRUCT:[145,112,160,110,150,300,95,150,115],ENUM:[180,140,290,115]};
 var basic=['bool','char','int8','uint8','int16','uint16','int32','uint32','int64','uint64','float','double'];
 var enumTypes=['int8','uint8','int16','uint16','int32','uint32','int64','uint64'];
@@ -116,7 +121,7 @@ function mark(){dirty=true;stats();}
 function stats(){
  $('stats').textContent=data?(data.integration_targets.length+'개 노드 · '+data.messages.length+'개 메시지/Enum'+(dirty?' · ● 미저장':'')):'';
 }
-function records(){return data?(tab==='nodes'?data.integration_targets:data.messages):[];}
+function records(){return data?(tab==='nodes'?data.integration_targets:tab==='messages'?data.messages:[]):[];}
 function selected(){return records()[active]||null;}
 function options(values,value){return values.map(function(v){return '<option value="'+esc(v)+'"'+(String(v)===String(value)?' selected':'')+'>'+esc(v)+'</option>';}).join('');}
 function input(k,v,type){return '<input data-key="'+esc(k)+'" value="'+esc(v)+'"'+(type?' type="'+type+'"':'')+'>';}
@@ -161,15 +166,19 @@ async function openProject(){
 }
 function changeTab(next){tab=next;active=-1;selectedEdge=null;render();}
 function render(){
- $('tab-nodes').classList.toggle('active',tab==='nodes');$('tab-messages').classList.toggle('active',tab==='messages');
+ $('tab-nodes').classList.toggle('active',tab==='nodes');
+ $('tab-messages').classList.toggle('active',tab==='messages');
+ $('tab-config').classList.toggle('active',tab==='config');
+ $('search').disabled=tab==='config';
+ $('add').disabled=tab==='config';
  var q=$('search').value.trim().toLowerCase();var rows=records();var list='';
  rows.forEach(function(row,i){
   var label=tab==='nodes'?row.name:row.struct_name;var sub=tab==='nodes'?(row.description||'설명 없음'):((row.definition_type||'STRUCT')+' · '+(row.name||''));
   if(q&&(label+' '+sub).toLowerCase().indexOf(q)<0)return;
   list+='<button class="list-item'+(i===active?' active':'')+'" data-select="'+i+'"><strong>'+esc(label)+'</strong><small>'+esc(sub)+'</small></button>';
  });
- $('list').innerHTML=list||'<div class="empty">표시할 항목이 없습니다.</div>';
- $('editor').innerHTML=!data?'<div class="empty"><h2>작업 패키지 열기</h2><p>Interfy에서 내보낸 JSON을 먼저 불러와 주세요.</p></div>':active<0?'<div class="empty">왼쪽에서 노드 또는 메시지를 선택하세요.</div>':tab==='nodes'?renderNode():renderMessage();
+ $('list').innerHTML=tab==='config'?'<div class="empty">장비 설정은 오른쪽에서 조회할 수 있습니다.</div>':(list||'<div class="empty">표시할 항목이 없습니다.</div>');
+ $('editor').innerHTML=!data?'<div class="empty"><h2>작업 패키지 열기</h2><p>Interfy에서 내보낸 JSON을 먼저 불러와 주세요.</p></div>':tab==='config'?renderConfiguration():active<0?'<div class="empty">왼쪽에서 노드 또는 메시지를 선택하세요.</div>':tab==='nodes'?renderNode():renderMessage();
  stats();
 }
 // Node-centric topology derived only from existing tx_targets/rx_targets arrays.
@@ -236,6 +245,45 @@ function renderNodeDiagram(nodeName){
  '<text x="'+cx+'" y="'+(cy+13)+'" text-anchor="middle" font-weight="bold">'+diagramText(nodeName,19)+'</text></g></svg>';
  return '<div class="panel"><h3>관계도</h3><div class="diagram-scroll">'+svg+'</div></div>';
 }
+function renderConfiguration(){
+ var cfg=data.system_configuration;
+ if(!cfg)return '<div class="empty"><h2>장비 설정 정보 없음</h2><p>이 JSON에는 장비 ID·IP·PORT 데이터가 없습니다. 최신 Interfy에서 노드별 JSON을 다시 출력하세요.</p></div>';
+ var views=[
+  {id:'nodes',label:'장비·SW'},
+  {id:'ips',label:'IP·NIC'},
+  {id:'ports',label:'PORT'},
+  {id:'connections',label:'통신 연결'}
+ ];
+ var tables={
+  nodes:{rows:cfg.nodes||[],cols:[
+   ['name','노드'],['device_id','Device ID'],['hardware_name','탑재 HW'],['hostname','Hostname'],
+   ['software_id','SW 고유 ID'],['hardware_id','HW 고유 ID'],['note','비고']]},
+  ips:{rows:cfg.ip_assignments||[],cols:[
+   ['node_name','노드'],['interface_name','NIC / 구분'],['ip_address','IP 주소'],['note','비고']]},
+  ports:{rows:cfg.port_bindings||[],cols:[
+   ['node_name','노드'],['ip_address','IP 주소'],['protocol','프로토콜'],
+   ['port_mode','바인딩 방식'],['port','포트'],['description','용도 / 비고']]},
+  connections:{rows:cfg.connections||[],cols:[
+   ['server_node_name','Server 노드'],['server_ip','Server IP'],['server_port','Server PORT'],
+   ['client_node_name','Client 노드'],['client_ip','Client IP'],['client_port','Client PORT'],
+   ['protocol','프로토콜'],['note','비고']]}
+ };
+ var table=tables[configTab]||tables.nodes;
+ function valueOf(row,key){
+  if(key==='port'&&row.port_mode==='AUTO')return 'AUTO';
+  if((key==='server_port'||key==='client_port')&&row[key.replace('_port','_port_mode')]==='AUTO')return 'AUTO';
+  return row[key]==null||row[key]===''?'—':String(row[key]);
+ }
+ return '<div class="section-title"><h2>장비 구성 정보</h2><span class="pill">조회 전용</span></div>'+
+  '<p class="config-note">선택 노드의 출력 시점 설정입니다. 여기서 수정할 수 없으며, JSON 재반영 시 장비 설정은 변경되지 않습니다.</p>'+
+  '<div class="config-tabs">'+views.map(function(view){return '<button type="button" class="'+(configTab===view.id?'active':'')+'" data-config-view="'+view.id+'">'+view.label+'</button>';}).join('')+'</div>'+
+  '<div class="panel"><h3>'+esc((views.find(function(view){return view.id===configTab;})||views[0]).label)+' ('+table.rows.length+')</h3>'+
+  '<div class="table-wrap"><table class="config-table"><thead><tr>'+table.cols.map(function(col){return '<th>'+esc(col[1])+'</th>';}).join('')+'</tr></thead><tbody>'+
+  (table.rows.map(function(row){return '<tr>'+table.cols.map(function(col){return '<td>'+esc(valueOf(row,col[0]))+'</td>';}).join('')+'</tr>';}).join('')||
+    '<tr><td colspan="'+table.cols.length+'">등록된 설정 정보가 없습니다.</td></tr>')+
+  '</tbody></table></div></div>';
+}
+
 function renderNode(){
  var n=selected(),related=data.messages.filter(function(m){return (m.tx_targets||[]).includes(n.name)||(m.rx_targets||[]).includes(n.name);});
  var filtering=selectedEdge&&selectedEdge.node===n.name;
@@ -480,6 +528,7 @@ $('save').addEventListener('click',save);
 $('validate').addEventListener('click',function(){var errors=validate();alert(errors.length?'검증 오류 '+errors.length+'건\n'+errors.join('\n'):'검증 완료: 오류 없음');status(errors.length?'검증 오류 '+errors.length+'건':'검증 완료: 오류 없음',errors.length?'error':'message');});
 $('tab-nodes').addEventListener('click',function(){changeTab('nodes');});
 $('tab-messages').addEventListener('click',function(){changeTab('messages');});
+$('tab-config').addEventListener('click',function(){changeTab('config');});
 $('search').addEventListener('input',render);
 $('add').addEventListener('click',add);
 $('list').addEventListener('click',function(e){var b=e.target.closest('[data-select]');if(b){active=Number(b.dataset.select);selectedEdge=null;render();}});
@@ -537,6 +586,8 @@ $('editor').addEventListener('pointerdown',function(e){
  document.addEventListener('pointercancel',stop);
 });
 $('editor').addEventListener('click',function(e){
+ var configButton=e.target.closest('[data-config-view]');
+ if(configButton){configTab=configButton.dataset.configView;render();return;}
  var diagramNode=e.target.closest('[data-diagram-node]');
  if(diagramNode){selectDiagramNode(diagramNode);return;}
  var edge=e.target.closest('[data-edge-peer]');
