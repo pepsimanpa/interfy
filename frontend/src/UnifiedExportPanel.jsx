@@ -22,11 +22,12 @@ const cleanFilename = value => String(value || 'Interfy').replace(/[\\/:*?"<>|]/
 const extensionFor = key => OUTPUT_FORMATS.find(item => item.key === key)?.extension || 'json';
 
 export default function UnifiedExportPanel({
-  project, labels = [], integrationTargets = [], apiBase, onOpenPartialUpdate,
+  project, labels = [], integrationTargets = [], messages = [], apiBase, onOpenPartialUpdate,
 }) {
   const [scope, setScope] = useState('all');
   const [selectedLabelId, setSelectedLabelId] = useState('');
   const [selectedNodeIds, setSelectedNodeIds] = useState([]);
+  const [extraMessageIds, setExtraMessageIds] = useState([]);
   const [direction, setDirection] = useState('all');
   const [restrictRelations, setRestrictRelations] = useState(false);
   const [format, setFormat] = useState('header');
@@ -45,6 +46,16 @@ export default function UnifiedExportPanel({
     setSelectedNodeIds(current => current.filter(id => validIds.has(id)));
   }, [integrationTargets]);
 
+  const unlinkedDefinitions = useMemo(() => messages.filter(message =>
+    message.definition_type === 'ENUM'
+    || !(message.tx_targets || []).length || !(message.rx_targets || []).length
+  ), [messages]);
+
+  useEffect(() => {
+    const valid = new Set(unlinkedDefinitions.map(message => message.id));
+    setExtraMessageIds(current => current.filter(id => valid.has(id)));
+  }, [unlinkedDefinitions]);
+
   const label = labels.find(item => String(item.id) === selectedLabelId);
   const chosenNodes = useMemo(
     () => integrationTargets.filter(item => selectedNodeIds.includes(item.id)),
@@ -58,6 +69,12 @@ export default function UnifiedExportPanel({
 
   function toggleNode(id, checked) {
     setSelectedNodeIds(current =>
+      checked ? (current.includes(id) ? current : [...current, id]) : current.filter(item => item !== id)
+    );
+  }
+
+  function toggleExtraMessage(id, checked) {
+    setExtraMessageIds(current =>
       checked ? (current.includes(id) ? current : [...current, id]) : current.filter(item => item !== id)
     );
   }
@@ -132,7 +149,10 @@ export default function UnifiedExportPanel({
       const payload = {
         target_ids: selectedNodeIds,
         direction,
-        ...(format === 'json' ? { restrict_relations: restrictRelations } : {}),
+        ...(format === 'json' ? {
+          restrict_relations: restrictRelations,
+          extra_message_ids: extraMessageIds,
+        } : {}),
       };
       path = format === 'json'
         ? '/projects/' + project.id + '/collaboration/export'
@@ -167,8 +187,8 @@ export default function UnifiedExportPanel({
         : '출력할 노드를 선택하세요.';
   const jsonMessage = scope === 'nodes'
     ? (restrictRelations
-      ? '선택한 노드만 송수신 목록에 포함합니다. 부분 업데이트에서 송수신 부분 반영을 선택하면 다른 노드의 관계를 유지할 수 있습니다.'
-      : '노드 JSON에는 협력사 작업을 위한 원본 비교 정보가 포함됩니다.')
+      ? '선택한 노드만 송수신 목록에 포함합니다. 추가 선택한 구조체와 선택 노드의 장비 ID·IP·PORT 정보도 JSON에 포함합니다.'
+      : '노드 JSON에는 선택 노드의 장비 ID·IP·PORT 정보, 하부 구조체 및 협력사 작업용 비교 정보가 포함됩니다.')
     : '프로젝트/태그 JSON은 기존 오프라인 편집기에서 열 수 있으며 메시지 변경은 부분 업데이트에서 선택해 반영합니다.';
 
   return (
@@ -241,6 +261,22 @@ export default function UnifiedExportPanel({
                 ))}
               </div>
             </div>
+            {format === 'json' && (
+              <div className="unified-export-extra-definitions">
+                <strong>하부 구조체 · 미연결 메시지 추가</strong>
+                <p>선택 노드의 메시지가 참조하는 구조체·Enum은 자동 포함됩니다. 추가로 전달할 미연결 정의가 있다면 선택하세요.</p>
+                <div className="unified-export-extra-list">
+                  {unlinkedDefinitions.map(message => (
+                    <label key={message.id}>
+                      <input type="checkbox" checked={extraMessageIds.includes(message.id)}
+                        onChange={event => toggleExtraMessage(message.id, event.target.checked)}/>
+                      <span>{message.struct_name || message.name}</span>
+                    </label>
+                  ))}
+                  {!unlinkedDefinitions.length && <small>추가할 미연결 정의가 없습니다.</small>}
+                </div>
+              </div>
+            )}
             {format === 'json' && (
               <label className="unified-export-restrict-relations">
                 <input type="checkbox" checked={restrictRelations} onChange={event => setRestrictRelations(event.target.checked)}/>
