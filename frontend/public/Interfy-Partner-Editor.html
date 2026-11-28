@@ -44,11 +44,8 @@ main{overflow:auto;padding:20px 22px 50px;min-width:0}.editor{max-width:1060px}
 .resizable-table .col-resizer:hover,.resizable-table .col-resizer.dragging{background:rgba(130,176,215,.45)}
 .resizable-table td{overflow:hidden}
 .resizable-table td input,.resizable-table td select,.resizable-table td textarea{width:100%;min-width:0;max-width:100%}
-.resizable-table td textarea.field-expand{min-height:36px;height:38px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
-.resizable-table td textarea.field-expand:focus{position:fixed;z-index:1100;top:clamp(90px,20vh,190px);left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 40px))!important;max-width:none!important;min-width:0!important;height:min(320px,55vh);min-height:180px;padding:14px;border:2px solid #82b0d7;border-radius:9px;background:#232b34;color:#f1f5f9;box-shadow:0 18px 55px rgba(0,0,0,.75);resize:both;outline:none}
-.resizable-table td textarea.field-range{height:112px;min-height:112px}
-.resizable-table .field-range-cell{min-width:0}
-.resizable-table .field-range{width:100%;min-width:0;resize:vertical}
+.resizable-table td textarea.field-expand{display:block;min-height:34px;height:34px;max-height:320px;resize:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;overflow-y:hidden}
+.resizable-table td textarea.field-expand:focus{outline:1px solid #82b0d7;border-color:#82b0d7}
 .resizable-table td .controls{white-space:nowrap}
 body.resizing-columns{cursor:col-resize!important;user-select:none!important}
 th{text-align:left;font-size:10px;color:#aaa;font-weight:600;background:#2a2c30}
@@ -73,8 +70,6 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 .node-diagram .node-select{cursor:pointer;outline:none}
 .node-diagram .node-select:hover .node-box,.node-diagram .node-select:focus-visible .node-box,.node-diagram .node-select.selected .node-box{fill:#3b5266;stroke:#ffcf7d;stroke-width:2}
 .node-diagram .node-select:hover .hub,.node-diagram .node-select:focus-visible .hub{stroke:#ffcf7d;stroke-width:2.5}
-.field-range{width:290px;min-width:240px;min-height:112px;line-height:1.6;resize:both;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}
-.field-range-cell{min-width:265px;vertical-align:top}
 .config-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:15px}
 .config-tabs button.active{background:#355a7a;border-color:#82b0d7}
 .config-table{min-width:650px;font-size:12px}
@@ -330,7 +325,7 @@ function renderMessage(){
  var body=rows.map(function(f,i){
   function cell(prop,val){
    if(['purpose','unit','note','description'].includes(prop))
-    return '<td><textarea class="field-expand" rows="1" data-row="'+i+'" data-prop="'+prop+'" title="클릭하면 입력창 확대" aria-label="'+({purpose:'용도',unit:'단위',note:'비고',description:'설명'}[prop]||prop)+'">'+esc(val==null?'':val)+'</textarea></td>';
+    return '<td><textarea class="field-expand" rows="1" aria-expanded="false" data-row="'+i+'" data-prop="'+prop+'" aria-label="'+({purpose:'용도',unit:'단위',note:'비고',description:'설명'}[prop]||prop)+'">'+esc(val==null?'':val)+'</textarea></td>';
    return '<td><input data-row="'+i+'" data-prop="'+prop+'" value="'+esc(val==null?'':val)+'"></td>';
   }
   var middle='';
@@ -341,7 +336,7 @@ function renderMessage(){
    middle=cell('name',f.name)+'<td><select data-row="'+i+'" data-prop="type_kind">'+options(['BASIC','MESSAGE','ENUM'],kind)+'</select></td>'+ 
     '<td><select data-row="'+i+'" data-prop="data_type">'+options(choices,f.data_type||f.ref_message||'')+'</select></td>'+ 
     cell('array_dimensions',f.array_dimensions||'')+cell('purpose',f.purpose||'')+
-    '<td class="field-range-cell"><textarea class="field-range field-expand" rows="4" data-row="'+i+'" data-prop="value_range" title="범위 상세 입력 (여러 줄 가능)" placeholder="값 범위, 조건, 제약사항을 여러 줄로 입력">'+esc(f.value_range||'')+'</textarea></td>'+
+    '<td><textarea class="field-expand" rows="1" aria-expanded="false" aria-label="범위" data-row="'+i+'" data-prop="value_range" placeholder="값 범위, 조건, 제약사항">'+esc(f.value_range||'')+'</textarea></td>'+
     cell('unit',f.unit||'')+cell('note',f.note||'');
   }
   return '<tr>'+middle+'<td><div class="controls"><button data-action="up" data-row="'+i+'" title="위로">↑</button><button data-action="down" data-row="'+i+'" title="아래로">↓</button><button class="danger" data-action="remove-row" data-row="'+i+'" title="삭제">×</button></div></td></tr>';
@@ -351,7 +346,7 @@ function renderMessage(){
  var tableWidth=widths.reduce(function(total,w){return total+w;},0);
  var fields='<div class="panel"><div class="panel-head"><h3>'+(isEnum?'Enum 값':'필드 정의')+' ('+rows.length+')</h3><button data-action="add-row">+ 추가</button></div>'+ 
  '<div class="table-wrap"><table class="resizable-table" data-table-kind="'+layoutKey+'" style="width:'+tableWidth+'px">'+colgroup+'<thead><tr>'+headers.map(function(x,i){return '<th>'+esc(x)+'<span class="col-resizer" data-resize-col="'+i+'" title="드래그하여 열 너비 조절"></span></th>';}).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+ 
- '<p class="hint" style="margin-top:10px">열 제목 오른쪽 경계를 드래그하여 너비를 조절할 수 있습니다. 용도·범위·단위·비고 칸은 클릭하면 확대됩니다. 필드 순서는 ↑/↓ 버튼으로 바꿀 수 있습니다.</p></div>';
+ '<p class="hint" style="margin-top:10px">열 제목 오른쪽 경계를 드래그하여 너비를 조절할 수 있습니다. 용도·범위·단위·비고 칸은 평소 한 줄로 표시되며, 편집 중에는 내용에 맞춰 세로로 확대됩니다. 마우스를 올리면 잘린 내용을 확인할 수 있습니다. 필드 순서는 ↑/↓ 버튼으로 바꿀 수 있습니다.</p></div>';
  return top+metadata+relations+fields;
 }
 function add(){
@@ -407,7 +402,7 @@ function onHeaderChange(key,value){
  }
  mark();render();
 }
-function changeTableRow(i,prop,value){
+function changeTableRow(i,prop,value,refresh){
  var m=selected(),list=m.definition_type==='ENUM'?m.enum_values:m.fields;
  var row=list[i];if(!row)return;
  if(prop==='type_kind'){
@@ -417,7 +412,7 @@ function changeTableRow(i,prop,value){
   row.data_type=value;row.ref_message=row.type_kind==='BASIC'?'':value;
  }else if(prop==='value')row.value=value===''?'':Number(value);
  else row[prop]=value;
- mark();render();
+ mark();if(refresh!==false)render();
 }
 function rowAction(action,index){
  var m=selected(),list=m.definition_type==='ENUM'?m.enum_values:m.fields;
@@ -532,8 +527,40 @@ $('tab-config').addEventListener('click',function(){changeTab('config');});
 $('search').addEventListener('input',render);
 $('add').addEventListener('click',add);
 $('list').addEventListener('click',function(e){var b=e.target.closest('[data-select]');if(b){active=Number(b.dataset.select);selectedEdge=null;render();}});
+// Match Interfy's inline expandable field editor; preserve the table and current focus.
+function sizeFieldTextarea(target){
+ var focused=target===document.activeElement;
+ target.setAttribute('aria-expanded',String(focused));
+ if(!focused){target.style.height='';target.style.overflowY='hidden';target.scrollTop=0;return;}
+ target.style.height='auto';
+ var border=target.offsetHeight-target.clientHeight;
+ var needed=target.scrollHeight+border;
+ target.style.height=Math.max(34,Math.min(320,needed))+'px';
+ target.style.overflowY=needed>320?'auto':'hidden';
+}
+function updateFieldTitle(target){
+ var value=target.value;
+ target.title=value&&(value.includes('\n')||target.scrollWidth>target.clientWidth+1||target.scrollHeight>target.clientHeight+1)?value:'';
+}
+$('editor').addEventListener('focusin',function(e){
+ if(e.target.matches('textarea.field-expand'))sizeFieldTextarea(e.target);
+});
+$('editor').addEventListener('focusout',function(e){
+ if(!e.target.matches('textarea.field-expand'))return;
+ e.target.setAttribute('aria-expanded','false');e.target.style.height='';e.target.style.overflowY='hidden';e.target.scrollTop=0;
+});
+$('editor').addEventListener('input',function(e){
+ var target=e.target;
+ if(!target.matches('textarea.field-expand')||!data||!selected())return;
+ changeTableRow(Number(target.dataset.row),target.dataset.prop,target.value,false);
+ sizeFieldTextarea(target);updateFieldTitle(target);
+});
+$('editor').addEventListener('mousemove',function(e){
+ if(e.target.matches('textarea.field-expand'))updateFieldTitle(e.target);
+});
 $('editor').addEventListener('change',function(e){
  var target=e.target;if(!data||!selected())return;
+ if(target.matches('textarea.field-expand'))return; // already saved on input without replacing the DOM
  if(target.dataset.direction){
   var m=selected(),which=target.dataset.direction,name=target.dataset.node;
   if(target.checked&&!m[which].includes(name))m[which].push(name);
