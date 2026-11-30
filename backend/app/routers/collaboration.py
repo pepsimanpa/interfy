@@ -14,6 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
@@ -121,8 +122,15 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
     return package
 
 
-def _selected_system_configuration(db: Session, project_id: int, selected_node_ids: set[int]) -> dict[str, Any]:
-    """Read-only offline snapshot. Never expose another node's IP or binding."""
+def _selected_system_configuration(
+    db: Session, project_id: int, selected_node_ids: set[int],
+    restrict_relations: bool = False,
+) -> dict[str, Any]:
+    """Include connections touching selected nodes; optionally redact external peers.
+
+    Only selected-node profiles, IP allocations and bindings are exported.
+    A cross-boundary connection is still visible even when one end is hidden.
+    """
     nodes = db.query(IntegrationTarget).filter(
         IntegrationTarget.project_id == project_id,
         IntegrationTarget.id.in_(selected_node_ids),
@@ -147,10 +155,57 @@ def _selected_system_configuration(db: Session, project_id: int, selected_node_i
     ).order_by(SystemPortBinding.id.asc()).all()
     connections = db.query(SystemTransportConnection).filter(
         SystemTransportConnection.project_id == project_id,
-        SystemTransportConnection.server_ip_id.in_(ip_ids),
-        SystemTransportConnection.client_ip_id.in_(ip_ids),
+        or_(
+            SystemTransportConnection.server_ip_id.in_(ip_ids),
+            SystemTransportConnection.client_ip_id.in_(ip_ids),
+        ),
     ).order_by(SystemTransportConnection.id.asc()).all()
-    # A connection is included only if BOTH endpoints belong to exported nodes.
+
+    # A selected node's connection may lead to a peer outside the package.
+    # Resolve both endpoint names/IPs for normal exports, then redact external
+    # endpoints BEFORE serializing a restricted partner package.
+    endpoint_ip_ids = {
+        endpoint_id
+        for connection in connections
+        for endpoint_id in (connection.server_ip_id, connection.client_ip_id)
+    }
+    endpoint_ips = {
+        row.id: row
+        for row in db.query(SystemIpAssignment).filter(
+            SystemIpAssignment.project_id == project_id,
+            SystemIpAssignment.id.in_(endpoint_ip_ids),
+        ).all()
+    }
+    endpoint_node_ids = {row.node_id for row in endpoint_ips.values()}
+    endpoint_node_names = {
+        node.id: node.name
+        for node in db.query(IntegrationTarget).filter(
+            IntegrationTarget.project_id == project_id,
+            IntegrationTarget.id.in_(endpoint_node_ids),
+        ).all()
+    }
+
+    def serialize_connection(connection: SystemTransportConnection) -> dict[str, Any]:
+        record = _read_connection(connection, endpoint_ips, endpoint_node_names)
+        if not restrict_relations:
+            return record
+        hidden_endpoint = False
+        for role in ("server", "client"):
+            endpoint = endpoint_ips.get(getattr(connection, f"{role}_ip_id"))
+            if endpoint is None or endpoint.node_id not in selected_node_ids:
+                hidden_endpoint = True
+                record[f"{role}_ip_id"] = None
+                record[f"{role}_binding_id"] = None
+                record[f"{role}_node_id"] = None
+                record[f"{role}_node_name"] = "선택 범위 외"
+                record[f"{role}_ip"] = "비공개"
+                record[f"{role}_port"] = None
+                record[f"{role}_port_mode"] = None
+        if hidden_endpoint:
+            # User-written notes can themselves reveal the hidden peer.
+            record["note"] = ""
+        return record
+
     return {
         "readonly": True,
         "nodes": [_read_profile(node, profiles.get(node.id)) for node in nodes],
@@ -159,7 +214,7 @@ def _selected_system_configuration(db: Session, project_id: int, selected_node_i
             for row in allocations
         ],
         "port_bindings": [_read_binding(row, ips, names) for row in bindings],
-        "connections": [_read_connection(row, ips, names) for row in connections],
+        "connections": [serialize_connection(row) for row in connections],
     }
 
 
@@ -195,7 +250,9 @@ def export_partner_package(
         message_ids, direction=payload.direction, restrict_relations=payload.restrict_relations,
         extra_message_names=[allowed_extra[key] for key in set(payload.extra_message_ids)],
     )
-    content["system_configuration"] = _selected_system_configuration(db, project_id, ids)
+    content["system_configuration"] = _selected_system_configuration(
+        db, project_id, ids, restrict_relations=payload.restrict_relations,
+    )
     base = _safe_filename_part(project.acronym or project.name or "interfy")
     return _json_response(content, f"{base}-partner-package.json")
 
