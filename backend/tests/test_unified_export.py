@@ -407,12 +407,56 @@ class UnifiedExportTests(unittest.TestCase):
         self.assertEqual({ip["ip_address"] for ip in config["ip_assignments"]},
                          {"192.168.50.10", "192.168.50.20"})
         self.assertEqual({b["port_mode"] for b in config["port_bindings"]}, {"FIXED", "AUTO"})
-        self.assertEqual(len(config["connections"]), 1)
-        self.assertEqual(config["connections"][0]["note"], "A-B")
+        # Both visible endpoints keep full communication details.
+        # Connections to unselected peers still appear, but are masked.
+        self.assertEqual(len(config["connections"]), 2)
+        visible = next(c for c in config["connections"] if c["client_node_name"] == "Node_B")
+        self.assertEqual(visible["note"], "A-B")
+        self.assertEqual(visible["client_ip"], "192.168.50.20")
+        self.assertEqual(visible["client_port_mode"], "AUTO")
+        masked = next(c for c in config["connections"] if c["client_node_name"] == "선택 범위 외")
+        self.assertEqual(masked["server_node_name"], "Node_A")
+        self.assertEqual(masked["server_ip"], "192.168.50.10")
+        self.assertEqual(masked["client_ip"], "비공개")
+        self.assertIsNone(masked["client_ip_id"])
+        self.assertIsNone(masked["client_binding_id"])
+        self.assertIsNone(masked["client_node_id"])
+        self.assertIsNone(masked["client_port"])
+        self.assertEqual(masked["note"], "")
         self.assertNotIn("is_reserved", config["ip_assignments"][0])
         serialized = json.dumps(config)
         for hidden in ["Node_SECRET", "SECRET-HOST", "10.99.0.1", "9999", "A-SECRET"]:
             self.assertNotIn(hidden, serialized)
+
+        # When exporting just Node_A, both outbound connections must show up.
+        # A normal package includes peer endpoint details needed for integration.
+        unfiltered = json.loads(export_partner_package(
+            self.project.id,
+            PartnerExportRequest(target_ids=[self.a.id]),
+            db=self.db, current_user=self.user,
+        ).body)["system_configuration"]
+        self.assertEqual({n["name"] for n in unfiltered["nodes"]}, {"Node_A"})
+        self.assertEqual(len(unfiltered["connections"]), 2)
+        self.assertEqual(
+            {c["client_node_name"] for c in unfiltered["connections"]},
+            {"Node_B", "Node_SECRET"},
+        )
+        self.assertIn("10.99.0.1", {c["client_ip"] for c in unfiltered["connections"]})
+
+        # Restricted Node_B-only export should retain incoming A->B but
+        # hide the unselected server endpoint instead of losing the link.
+        restricted_client = json.loads(export_partner_package(
+            self.project.id,
+            PartnerExportRequest(target_ids=[self.b.id], restrict_relations=True),
+            db=self.db, current_user=self.user,
+        ).body)["system_configuration"]
+        self.assertEqual(len(restricted_client["connections"]), 1)
+        incoming = restricted_client["connections"][0]
+        self.assertEqual(incoming["server_node_name"], "선택 범위 외")
+        self.assertEqual(incoming["server_ip"], "비공개")
+        self.assertIsNone(incoming["server_port"])
+        self.assertEqual(incoming["client_node_name"], "Node_B")
+        self.assertEqual(incoming["client_ip"], "192.168.50.20")
 
 
 
