@@ -443,6 +443,24 @@ class UnifiedExportTests(unittest.TestCase):
         )
         self.assertIn("10.99.0.1", {c["client_ip"] for c in unfiltered["connections"]})
 
+        # Restricting only Node_A must not silently drop its outgoing links.
+        # Details belonging to Node_B and SECRET are masked in this package.
+        restricted_server = json.loads(export_partner_package(
+            self.project.id,
+            PartnerExportRequest(target_ids=[self.a.id], restrict_relations=True),
+            db=self.db, current_user=self.user,
+        ).body)["system_configuration"]
+        self.assertEqual(len(restricted_server["connections"]), 2)
+        self.assertEqual(
+            {c["client_node_name"] for c in restricted_server["connections"]},
+            {"선택 범위 외"},
+        )
+        self.assertTrue(all(c["server_ip"] == "192.168.50.10" for c in restricted_server["connections"]))
+        self.assertTrue(all(c["client_ip"] == "비공개" for c in restricted_server["connections"]))
+        self.assertTrue(all(c["note"] == "" for c in restricted_server["connections"]))
+        self.assertNotIn("192.168.50.20", json.dumps(restricted_server))
+        self.assertNotIn("10.99.0.1", json.dumps(restricted_server))
+
         # Restricted Node_B-only export should retain incoming A->B but
         # hide the unselected server endpoint instead of losing the link.
         restricted_client = json.loads(export_partner_package(
