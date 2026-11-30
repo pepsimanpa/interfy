@@ -98,3 +98,13 @@ test('offline editor supports large focused text fields and read-only ID IP port
   assert.match(html, /조회 전용/);
   assert.match(html, /data-config-view/);
 });
+
+
+test('offline connection tab displays selected-node links and masks restricted peer ports', () => {
+  const html = readFileSync(new URL('../public/Interfy-Partner-Editor.html', import.meta.url), 'utf8');
+  assert.match(html, /선택 노드가 Server 또는 Client로 참여한 연결을 모두 표시합니다/);
+  assert.match(html, /관계 제한 JSON에서는 미선택 상대 노드의 IP·PORT가 비공개/);
+  assert.match(html, /row\[key\.replace\('_port','_node_name'\)\]==='선택 범위 외'/);
+  assert.match(html, /return '비공개';/);
+  assert.match(html, /connections:\{rows:cfg\.connections\|\|\[\],cols:/);
+});
