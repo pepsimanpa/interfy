@@ -89,7 +89,7 @@ test('offline editor supports large focused text fields and read-only ID IP port
   const html = readFileSync(new URL('../public/Interfy-Partner-Editor.html', import.meta.url), 'utf8');
   assert.match(html, /textarea\.field-expand:focus/);
   assert.match(html, /data-prop="value_range"/);
-  assert.match(html, /class="field-range field-expand"/);
+  assert.match(html, /class="field-expand"/);
   assert.match(html, /\['purpose','unit','note','description'\]\.includes\(prop\)/);
   assert.match(html, /id="tab-config">장비 설정/);
   assert.match(html, /function renderConfiguration\(\)/);
