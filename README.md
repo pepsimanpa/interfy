@@ -2,6 +2,28 @@
 
 연동 메시지·자료형 명세를 설계하고 코드 산출물을 생성하는 Docker 기반 웹서비스입니다.
 
+
+## 프로그램 정보(About) 및 버전 확인
+
+프로젝트 선택 첫 화면의 **Interfy 로고/이름**을 클릭하면 About 창에서 본체 버전, 오프라인 편집기 버전, 빌드 시각, Git 커밋, 서버 API 버전을 볼 수 있습니다. 바깥쪽 클릭 또는 ESC 키로 창을 닫을 수 있습니다.
+
+오프라인 HTML 편집기 왼쪽 상단 **Interfy Partner Editor 제목**을 클릭해도 독립된 About 창을 열 수 있습니다. Vite에서 내려받은 HTML에는 편집기 버전·빌드 시각·커밋이 **파일 안에 포함되어** 있어서 오프라인 PC에서도 정보를 확인할 수 있습니다.
+
+버전은 각각 별도 파일로 관리합니다.
+- Interfy 본체: `frontend/package.json`의 `version`
+- 오프라인 편집기: `frontend/partner-editor.version.json`의 `version`
+- 서버 API: `backend/app/main.py`의 FastAPI `version` (화면은 `/meta/version` 조회)
+
+Vite 개발 서버 실행 또는 `npm run build` 시 빌드 일자를 만들고, Git 작업 폴더라면 `git rev-parse`로 현재 커밋을 수집합니다. Docker 이미지는 보통 `.git`이 포함되지 않으므로, 해당 환경에서는 호스트 또는 CI가 `INTERFY_GIT_COMMIT`을 전달할 수 있습니다. 예: Windows PowerShell에서 다음 명령을 실행하면 배포한 버전의 커밋을 확인할 수 있습니다.
+
+```powershell
+$env:INTERFY_GIT_COMMIT = (git rev-parse --short=12 HEAD)
+docker compose up -d --build
+```
+
+커밋을 확인할 수 없는 경우 About에는 `미확인`으로 표시합니다. 빌드 시각은 Vite 실행 시각이며, 다운받지 않은 개발 원본 HTML에는 아직 스탬프가 없습니다.
+
+
 ## 포함 기능
 
 - 계정 기반 로그인 / 회원가입
