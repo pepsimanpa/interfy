@@ -21,6 +21,7 @@ import {
   Trash2,
   Upload,
   UserCircle,
+  X,
 } from 'lucide-react';
 import './style.css';
 import SystemConfigurationPanel from './SystemConfigurationPanel.jsx';
@@ -383,11 +384,67 @@ function ProjectRouter({ api, me, onLogout, theme, onToggleTheme }) {
   );
 }
 
+const INTERFY_BUILD_INFO = typeof __INTERFY_BUILD_INFO__ !== 'undefined'
+  ? __INTERFY_BUILD_INFO__
+  : { version: '미확인', partnerVersion: '미확인', builtAt: '', gitCommit: '미확인' };
+
+function InterfyAboutDialog({ api, onClose }) {
+  const [serverVersion, setServerVersion] = useState('확인 중');
+  const closeButtonRef = useRef(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const onKeyDown = event => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    closeButtonRef.current?.focus();
+    api.get('/meta/version')
+      .then(result => { if (mounted) setServerVersion(result?.version || '미확인'); })
+      .catch(() => { if (mounted) setServerVersion('확인 불가'); });
+    return () => {
+      mounted = false;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const buildDate = INTERFY_BUILD_INFO.builtAt
+    ? new Date(INTERFY_BUILD_INFO.builtAt).toLocaleString('ko-KR')
+    : '미기록';
+  return (
+    <div className="interfy-about-backdrop" onMouseDown={event => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <section className="interfy-about-dialog card" role="dialog" aria-modal="true" aria-labelledby="interfy-about-title">
+        <div className="interfy-about-head">
+          <div className="interfy-about-brand">
+            <div className="brand-mark"><MessageSquare size={24}/></div>
+            <div><h2 id="interfy-about-title">About Interfy</h2><p>Interface Design & Management Tool</p></div>
+          </div>
+          <button type="button" className="ghost interfy-about-close" ref={closeButtonRef}
+            aria-label="프로그램 정보 닫기" onClick={onClose}><X size={18}/></button>
+        </div>
+        <dl className="interfy-about-details">
+          <dt>Interfy 버전</dt><dd>v{INTERFY_BUILD_INFO.version}</dd>
+          <dt>오프라인 편집기 버전</dt><dd>v{INTERFY_BUILD_INFO.partnerVersion}</dd>
+          <dt>빌드 일자</dt><dd>{buildDate}</dd>
+          <dt>Git Commit</dt><dd><code>{INTERFY_BUILD_INFO.gitCommit}</code></dd>
+          <dt>서버 API 버전</dt><dd>{serverVersion === '확인 중' || serverVersion === '확인 불가' ? serverVersion : 'v' + serverVersion}</dd>
+        </dl>
+        <div className="interfy-about-actions">
+          <button type="button" onClick={onClose}>닫기</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAccounts, onEnterProject }) {
   const [projects, setProjects] = useState([]);
   const [query, setQuery] = useState('');
   const [form, setForm] = useState({ name: '', acronym: '', description: '' });
   const [showCreate, setShowCreate] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const importInputId = useId();
 
   async function loadProjects() {
@@ -429,13 +486,15 @@ function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAc
   return (
     <div className="project-select-page">
       <header className="landing-header">
-        <div className="landing-title">
-          <div className="brand-mark"><MessageSquare size={24} /></div>
-          <div>
-            <h1>Interfy</h1>
-            <p className="eyebrow">프로젝트를 선택하거나 새로 생성하세요.</p>
-          </div>
-        </div>
+        <button type="button" className="landing-title interfy-about-trigger"
+          aria-label="Interfy 프로그램 정보" title="Interfy 프로그램 정보"
+          onClick={() => setShowAbout(true)}>
+          <span className="brand-mark"><MessageSquare size={24} /></span>
+          <span className="interfy-about-trigger-text">
+            <span className="interfy-landing-name">Interfy</span>
+            <span className="eyebrow">프로젝트를 선택하거나 새로 생성하세요.</span>
+          </span>
+        </button>
         <div className="user-box">
           <span>{me?.email}</span><b>{me?.role}</b>
           {me?.role === 'ADMIN' && <button className="ghost" onClick={onManageAccounts}><UserCircle size={15}/> 계정관리</button>}
@@ -443,6 +502,7 @@ function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAc
           <button className="ghost" onClick={onLogout}><LogOut size={15}/> 로그아웃</button>
         </div>
       </header>
+      {showAbout && <InterfyAboutDialog api={api} onClose={() => setShowAbout(false)} />}
 
       <main className="landing-main">
         <section className="project-toolbar card">
