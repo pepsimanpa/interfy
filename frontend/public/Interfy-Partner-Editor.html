@@ -15,6 +15,19 @@ input,textarea,select{width:100%;padding:7px 9px;min-width:0;border:1px solid #4
 input[type=checkbox]{width:auto}textarea{min-height:60px;resize:vertical}h1,h2,h3,p{margin:0}
 header{display:flex;align-items:center;gap:13px;padding:12px 16px;border-bottom:1px solid #36383b;background:#212225}
 header h1{font-size:17px;letter-spacing:-.3px}header .brand{display:grid;gap:3px;min-width:185px}header small{font-size:10px;color:#aaa}
+header button.brand-trigger{background:transparent;border:0;color:inherit;text-align:left;padding:4px 7px;cursor:pointer}
+header button.brand-trigger:hover{background:#303b47}
+header button.brand-trigger:focus-visible{outline:2px solid #82b0d7;outline-offset:2px}
+.about-overlay[hidden]{display:none}
+.about-overlay{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px}
+.about-dialog{background:#25282d;border:1px solid #56728a;border-radius:12px;padding:20px;width:min(440px,100%);max-height:calc(100vh - 40px);overflow-y:auto;box-shadow:0 22px 65px rgba(0,0,0,.65)}
+.about-dialog h2{font-size:18px;margin:0}
+.about-dialog p{font-size:11px;color:#b4bac2;margin-top:4px}
+.about-details{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 10px;margin:18px 0 20px}
+.about-details dt,.about-details dd{padding:9px 0;border-bottom:1px solid #41464c;margin:0;overflow-wrap:anywhere;font-size:12px}
+.about-details dt{color:#acb5c0}.about-details dd{color:#f0f5fa;font-weight:600}
+.about-details code{font-size:12px;user-select:all}
+.about-actions{display:flex;justify-content:flex-end;gap:8px}
 header .actions{display:flex;gap:7px;margin-left:auto;align-items:center;flex-wrap:wrap}
 .notice{padding:8px 14px;border-bottom:1px solid #35383a;color:#aaa;font-size:11px}
 .layout{display:grid;grid-template-columns:290px minmax(0,1fr);height:calc(100vh - 113px);min-height:420px}
@@ -83,7 +96,7 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 </head>
 <body>
 <header>
-  <div class="brand"><h1>Interfy Partner Editor</h1><small>오프라인 협력사 노드·메시지 편집기</small></div>
+  <button id="about-open" class="brand brand-trigger" type="button" title="오프라인 편집기 버전 정보" aria-label="Interfy Partner Editor 프로그램 정보"><h1>Interfy Partner Editor</h1><small>오프라인 협력사 노드·메시지 편집기</small></button>
   <div class="actions">
     <button id="open">JSON 열기</button>
     <button id="validate">검증</button>
@@ -91,6 +104,18 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
   </div>
   <input id="file" type="file" accept=".json,application/json" hidden>
 </header>
+<div class="about-overlay" id="about-backdrop" hidden>
+  <section class="about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-heading">
+    <h2 id="about-heading">About Interfy Partner Editor</h2>
+    <p>Offline Interface Message &amp; Node Editor</p>
+    <dl class="about-details">
+      <dt>오프라인 편집기 버전</dt><dd id="about-editor-version">v__INTERFY_PARTNER_VERSION__</dd>
+      <dt>빌드 일자</dt><dd id="about-build-time">__INTERFY_BUILD_TIMESTAMP__</dd>
+      <dt>Git Commit</dt><dd><code id="about-build-commit">__INTERFY_BUILD_COMMIT__</code></dd>
+    </dl>
+    <div class="about-actions"><button id="about-close" type="button">닫기</button></div>
+  </section>
+</div>
 <div class="notice">인터넷 연결 없이 동작합니다. Chrome·Edge에서는 JSON 저장 시 열었던 원본 파일에 덮어씁니다(브라우저 쓰기 권한 필요). 미지원 브라우저에서는 파일 선택 또는 다운로드로 저장합니다.</div>
 <div class="layout">
   <aside>
@@ -519,6 +544,27 @@ async function save(){
   else{status('저장 실패: 수정 내용은 유지됩니다.','error');alert('JSON 파일을 저장할 수 없습니다.\n'+e.message);}
  }finally{saving=false;$('save').disabled=false;}
 }
+// About works in this downloaded, standalone file without an Interfy server.
+['about-editor-version','about-build-time','about-build-commit'].forEach(function(id){
+ var el=$(id);
+ if(el && el.textContent.indexOf('__INTERFY_')!==-1)el.textContent='미기록 (개발 원본)';
+});
+function openAbout(){
+ $('about-backdrop').hidden=false;
+ $('about-close').focus();
+}
+function closeAbout(){
+ $('about-backdrop').hidden=true;
+ $('about-open').focus();
+}
+$('about-open').addEventListener('click',openAbout);
+$('about-close').addEventListener('click',closeAbout);
+$('about-backdrop').addEventListener('mousedown',function(event){
+ if(event.target===this)closeAbout();
+});
+document.addEventListener('keydown',function(event){
+ if(event.key==='Escape'&&!$('about-backdrop').hidden)closeAbout();
+});
 $('open').addEventListener('click',openProject);
 $('file').addEventListener('change',function(e){if(e.target.files[0])load(e.target.files[0],null);e.target.value='';});
 $('save').addEventListener('click',save);
