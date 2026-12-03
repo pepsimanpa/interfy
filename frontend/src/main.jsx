@@ -445,6 +445,7 @@ function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAc
   const [form, setForm] = useState({ name: '', acronym: '', description: '' });
   const [showCreate, setShowCreate] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const aboutTriggerRef = useRef(null);
   const importInputId = useId();
 
   async function loadProjects() {
@@ -486,7 +487,7 @@ function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAc
   return (
     <div className="project-select-page">
       <header className="landing-header">
-        <button type="button" className="landing-title interfy-about-trigger"
+        <button type="button" className="landing-title interfy-about-trigger" ref={aboutTriggerRef}
           aria-label="Interfy 프로그램 정보" title="Interfy 프로그램 정보"
           onClick={() => setShowAbout(true)}>
           <span className="brand-mark"><MessageSquare size={24} /></span>
@@ -502,7 +503,10 @@ function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAc
           <button className="ghost" onClick={onLogout}><LogOut size={15}/> 로그아웃</button>
         </div>
       </header>
-      {showAbout && <InterfyAboutDialog api={api} onClose={() => setShowAbout(false)} />}
+      {showAbout && <InterfyAboutDialog api={api} onClose={() => {
+        setShowAbout(false);
+        aboutTriggerRef.current?.focus();
+      }} />}
 
       <main className="landing-main">
         <section className="project-toolbar card">
