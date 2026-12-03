@@ -48,6 +48,9 @@ services:
       - "3000:3000"
     environment:
       VITE_API_BASE_URL: auto
+      # Optional host/CI-provided Git SHA. Without .git inside Docker, About
+      # displays "미확인" instead of presenting an incorrect commit.
+      INTERFY_GIT_COMMIT: ${INTERFY_GIT_COMMIT:-}
     networks:
       - interfy_network
 
