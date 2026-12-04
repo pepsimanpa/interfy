@@ -26,6 +26,8 @@ import {
 import './style.css';
 import SystemConfigurationPanel from './SystemConfigurationPanel.jsx';
 import UnifiedExportPanel from './UnifiedExportPanel.jsx';
+import FieldCopyPicker from './FieldCopyPicker.jsx';
+import { copyFieldsIntoDraft } from './fieldCopy.js';
 import { nextNodePairSelection, isRelationBetweenNodes, isMessageInRelations } from './nodePair.js';
 import {
   NODE_DIRECTION_ALL, NODE_DIRECTION_TX, NODE_DIRECTION_RX,
@@ -3582,6 +3584,8 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
   const [fieldForm, setFieldForm] = useState(createEmptyFieldForm());
   const [draftFields, setDraftFields] = useState(() => fieldsToDraft(message.fields || []));
   const [draggingFieldKey, setDraggingFieldKey] = useState(null);
+  const [copyPickerOpen, setCopyPickerOpen] = useState(false);
+  const fieldCopyButtonRef = useRef(null);
   const [fieldColumnWidths, setFieldColumnWidths] = useState(() => {
     try {
       const stored = window.localStorage.getItem(FIELD_COLUMN_STORAGE_KEY);
@@ -3616,6 +3620,7 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
     setDraftFields(fieldsToDraft(message.fields || []));
     setFieldForm(createEmptyFieldForm());
     setDraggingFieldKey(null);
+    setCopyPickerOpen(false);
     onDirtyChange?.(false);
   }, [message.id, message.version]);
 
@@ -3732,6 +3737,29 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
     if (error) { alert(error); return; }
     setDraftFields([...draftFields, { ...nextField, order_index: draftFields.length + 1 }]);
     setFieldForm(createEmptyFieldForm());
+  }
+
+  function copySelectedFields(sourceFields) {
+    try {
+      const nextFields = copyFieldsIntoDraft({
+        sourceFields,
+        currentFields: draftFields,
+        destinationMessageId: message.id,
+        messages,
+        normalizeField: source => normalizeFieldDraft({
+          ...source,
+          array_size: fieldArrayInputValue(source),
+        }),
+        createClientId: makeTempFieldId,
+      });
+      const error = validateFieldDraftList(nextFields);
+      if (error) { alert(error); return false; }
+      setDraftFields(nextFields);
+      return true;
+    } catch (error) {
+      alert(error.message || '필드 복사 중 문제가 발생했습니다.');
+      return false;
+    }
   }
 
   function updateDraftField(fieldKey, changes) {
@@ -3871,7 +3899,15 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
             })}
               {draftFields.length === 0 && <tr><td colSpan="10" className="muted">저장된 필드가 없습니다. 아래 입력 행에서 새 필드를 추가하세요.</td></tr>}
               <tr className="field-add-row">
-                <td><span className="order-cell"><span className="order-pill">+</span></span></td>
+                <td><span className="order-cell"><span className="order-pill">+</span>
+                  <button type="button" ref={fieldCopyButtonRef}
+                    className="field-copy-launch"
+                    aria-label="다른 메시지에서 필드 복사" title="다른 메시지에서 필드 복사"
+                    aria-haspopup="dialog" aria-expanded={copyPickerOpen}
+                    onClick={() => setCopyPickerOpen(value => !value)}>
+                    <Copy size={14}/>
+                  </button>
+                </span></td>
                 <td><TypeSelect value={fieldForm} messages={availableTypeMessages} enums={availableTypeEnums} onChange={next => setFieldForm(normalizeFieldDraft(next))} compact /></td>
                 <td><input title={IDENTIFIER_HELP} placeholder="필드 이름" value={fieldForm.name || ''} {...overflowInputHandlers(fieldForm.name || '', IDENTIFIER_HELP)} onChange={e => { const name = sanitizeIdentifier(e.target.value); setFieldForm({ ...fieldForm, name, variable_name: name }); }} /></td>
                 <td><input placeholder="필드 용도" value={fieldForm.purpose || ''} {...overflowInputHandlers(fieldForm.purpose || '')} onChange={e => setFieldForm({ ...fieldForm, purpose: e.target.value })} /></td>
@@ -3884,6 +3920,13 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
               </tr></tbody>
           </table>
         </div>
+        {copyPickerOpen && <FieldCopyPicker
+          anchorRef={fieldCopyButtonRef}
+          destinationMessageId={message.id}
+          messages={messages}
+          onCopy={copySelectedFields}
+          onClose={() => setCopyPickerOpen(false)}
+        />}
       </div>
     </section>
   );
