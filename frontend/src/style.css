@@ -36,6 +36,30 @@ pre { margin: 0; white-space: pre-wrap; font-size: 12px; max-width: 360px; }
 .project-select-page { min-height: 100vh; background: radial-gradient(circle at top right, #dbeafe 0, transparent 34%), #f4f7fb; }
 .landing-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 24px 32px; background: rgba(255,255,255,.82); border-bottom: 1px solid #e8eef6; backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5; }
 .landing-title { display: flex; align-items: center; gap: 14px; }
+button.interfy-about-trigger { background: transparent; border: 0; border-radius: 14px; padding: 3px 5px; color: inherit; text-align: left; white-space: normal; }
+button.interfy-about-trigger:hover { background: rgba(37, 99, 235, .08); filter: none; }
+button.interfy-about-trigger:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.interfy-about-trigger-text { display: grid; justify-items: start; gap: 0; }
+.interfy-landing-name { margin-top: 2px; font-size: 23px; line-height: 1.35; font-weight: 700; letter-spacing: -.02em; }
+.interfy-about-backdrop { position: fixed; inset: 0; z-index: 1600; background: rgba(15, 23, 42, .58); display: grid; place-items: center; padding: 20px; }
+.interfy-about-dialog { width: min(470px, 100%); padding: 22px; max-height: calc(100vh - 40px); overflow: auto; }
+.interfy-about-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.interfy-about-brand { display: flex; align-items: center; gap: 12px; }
+.interfy-about-brand h2 { margin: 0; font-size: 20px; }
+.interfy-about-brand p { margin: 2px 0 0; color: #64748b; font-size: 12px; }
+.interfy-about-close { padding: 7px; }
+.interfy-about-details { display: grid; grid-template-columns: minmax(115px, 1fr) minmax(0, 1.6fr); gap: 0 12px; margin: 22px 0; }
+.interfy-about-details dt, .interfy-about-details dd { margin: 0; padding: 9px 0; border-bottom: 1px solid #e2e8f0; min-width: 0; font-size: 13px; }
+.interfy-about-details dt { color: #64748b; }
+.interfy-about-details dd { font-weight: 600; overflow-wrap: anywhere; }
+.interfy-about-details code { font-size: 12px; user-select: all; }
+.interfy-about-actions { display: flex; justify-content: flex-end; }
+:root[data-theme="dark"] button.interfy-about-trigger { color: #fff; }
+:root[data-theme="dark"] button.interfy-about-trigger:hover { background: rgba(130, 176, 215, .14); }
+:root[data-theme="dark"] .interfy-about-dialog { background: #252526; color: #ddd; }
+:root[data-theme="dark"] .interfy-about-brand p, :root[data-theme="dark"] .interfy-about-details dt { color: #aaa; }
+:root[data-theme="dark"] .interfy-about-details dt, :root[data-theme="dark"] .interfy-about-details dd { border-bottom-color: #45484d; }
+
 .eyebrow { margin: 0; color: #64748b; font-size: 13px; }
 .landing-title h1, .manager-topbar h1 { margin: 2px 0 0; font-size: 23px; letter-spacing: -0.02em; }
 .user-box { display: flex; align-items: center; gap: 8px; color: #64748b; flex-wrap: wrap; }

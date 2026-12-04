@@ -269,6 +269,12 @@ def root():
 def health():
     return {"ok": True}
 
+@app.get("/meta/version")
+def version_info():
+    """Public, non-sensitive API version for the Interfy About dialog."""
+    return {"version": app.version}
+
+
 @app.get("/meta/types")
 def supported_types():
     return {"types": SUPPORTED_TYPES}

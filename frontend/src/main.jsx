@@ -21,10 +21,13 @@ import {
   Trash2,
   Upload,
   UserCircle,
+  X,
 } from 'lucide-react';
 import './style.css';
 import SystemConfigurationPanel from './SystemConfigurationPanel.jsx';
 import UnifiedExportPanel from './UnifiedExportPanel.jsx';
+import FieldCopyPicker from './FieldCopyPicker.jsx';
+import { copyFieldsIntoDraft } from './fieldCopy.js';
 import { nextNodePairSelection, isRelationBetweenNodes, isMessageInRelations } from './nodePair.js';
 import {
   NODE_DIRECTION_ALL, NODE_DIRECTION_TX, NODE_DIRECTION_RX,
@@ -383,11 +386,68 @@ function ProjectRouter({ api, me, onLogout, theme, onToggleTheme }) {
   );
 }
 
+const INTERFY_BUILD_INFO = typeof __INTERFY_BUILD_INFO__ !== 'undefined'
+  ? __INTERFY_BUILD_INFO__
+  : { version: '미확인', partnerVersion: '미확인', builtAt: '', gitCommit: '미확인' };
+
+function InterfyAboutDialog({ api, onClose }) {
+  const [serverVersion, setServerVersion] = useState('확인 중');
+  const closeButtonRef = useRef(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const onKeyDown = event => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    closeButtonRef.current?.focus();
+    api.get('/meta/version')
+      .then(result => { if (mounted) setServerVersion(result?.version || '미확인'); })
+      .catch(() => { if (mounted) setServerVersion('확인 불가'); });
+    return () => {
+      mounted = false;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const buildDate = INTERFY_BUILD_INFO.builtAt
+    ? new Date(INTERFY_BUILD_INFO.builtAt).toLocaleString('ko-KR')
+    : '미기록';
+  return (
+    <div className="interfy-about-backdrop" onMouseDown={event => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <section className="interfy-about-dialog card" role="dialog" aria-modal="true" aria-labelledby="interfy-about-title">
+        <div className="interfy-about-head">
+          <div className="interfy-about-brand">
+            <div className="brand-mark"><MessageSquare size={24}/></div>
+            <div><h2 id="interfy-about-title">About Interfy</h2><p>Interface Design & Management Tool</p></div>
+          </div>
+          <button type="button" className="ghost interfy-about-close" ref={closeButtonRef}
+            aria-label="프로그램 정보 닫기" onClick={onClose}><X size={18}/></button>
+        </div>
+        <dl className="interfy-about-details">
+          <dt>Interfy 버전</dt><dd>v{INTERFY_BUILD_INFO.version}</dd>
+          <dt>오프라인 편집기 버전</dt><dd>v{INTERFY_BUILD_INFO.partnerVersion}</dd>
+          <dt>빌드 일자</dt><dd>{buildDate}</dd>
+          <dt>Git Commit</dt><dd><code>{INTERFY_BUILD_INFO.gitCommit}</code></dd>
+          <dt>서버 API 버전</dt><dd>{serverVersion === '확인 중' || serverVersion === '확인 불가' ? serverVersion : 'v' + serverVersion}</dd>
+        </dl>
+        <div className="interfy-about-actions">
+          <button type="button" onClick={onClose}>닫기</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAccounts, onEnterProject }) {
   const [projects, setProjects] = useState([]);
   const [query, setQuery] = useState('');
   const [form, setForm] = useState({ name: '', acronym: '', description: '' });
   const [showCreate, setShowCreate] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
+  const aboutTriggerRef = useRef(null);
   const importInputId = useId();
 
   async function loadProjects() {
@@ -429,13 +489,15 @@ function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAc
   return (
     <div className="project-select-page">
       <header className="landing-header">
-        <div className="landing-title">
-          <div className="brand-mark"><MessageSquare size={24} /></div>
-          <div>
-            <h1>Interfy</h1>
-            <p className="eyebrow">프로젝트를 선택하거나 새로 생성하세요.</p>
-          </div>
-        </div>
+        <button type="button" className="landing-title interfy-about-trigger" ref={aboutTriggerRef}
+          aria-label="Interfy 프로그램 정보" title="Interfy 프로그램 정보"
+          onClick={() => setShowAbout(true)}>
+          <span className="brand-mark"><MessageSquare size={24} /></span>
+          <span className="interfy-about-trigger-text">
+            <span className="interfy-landing-name">Interfy</span>
+            <span className="eyebrow">프로젝트를 선택하거나 새로 생성하세요.</span>
+          </span>
+        </button>
         <div className="user-box">
           <span>{me?.email}</span><b>{me?.role}</b>
           {me?.role === 'ADMIN' && <button className="ghost" onClick={onManageAccounts}><UserCircle size={15}/> 계정관리</button>}
@@ -443,6 +505,10 @@ function ProjectSelectPage({ api, me, onLogout, theme, onToggleTheme, onManageAc
           <button className="ghost" onClick={onLogout}><LogOut size={15}/> 로그아웃</button>
         </div>
       </header>
+      {showAbout && <InterfyAboutDialog api={api} onClose={() => {
+        setShowAbout(false);
+        aboutTriggerRef.current?.focus();
+      }} />}
 
       <main className="landing-main">
         <section className="project-toolbar card">
@@ -815,7 +881,7 @@ function MessageManagementPage({ api, me, projectId, onBackToProjects, onLogout,
             me={me}
           />
         )}
-        {activePanel === 'groups' && <ExportPanel api={api} project={project} labels={labels} integrationTargets={integrationTargets} onOpenPartialUpdate={() => changePanel('partialUpdate')} />}
+        {activePanel === 'groups' && <ExportPanel api={api} project={project} labels={labels} integrationTargets={integrationTargets} messages={messages} onOpenPartialUpdate={() => changePanel('partialUpdate')} />}
         {activePanel === 'history' && <HistoryPanel api={api} projectId={projectId} history={history} backups={backups} backupEvents={backupEvents} onReload={async () => { await Promise.all([loadHistory(), loadBackups(), loadBackupEvents()]); }} onRestored={refreshAll} />}
         {activePanel === 'account' && <AccountPanel api={api} me={me} onLogout={onLogout} />}
       </main>
@@ -2764,7 +2830,7 @@ function PartialUpdatePanel({ api, projectId, onBack, onApplied }) {
   const [conflictEditor, setConflictEditor] = useState(null);
   const [fieldMode, setFieldMode] = useState('MERGE');
   const [protocolMode, setProtocolMode] = useState('MERGE');
-  const [relationMode, setRelationMode] = useState('MERGE');
+  const [relationMode, setRelationMode] = useState('IGNORE');
   const [nodePreview, setNodePreview] = useState(null);
   const [partnerDeletePreview, setPartnerDeletePreview] = useState(null);
   const [partnerRenamePreview, setPartnerRenamePreview] = useState(null);
@@ -2860,11 +2926,12 @@ function PartialUpdatePanel({ api, projectId, onBack, onApplied }) {
     }
     setPartnerPackage(isPartner);
     const nextMode = isPartner ? 'REPLACE' : 'MERGE';
+    const nextRelationMode = isPartner ? 'PARTIAL' : 'IGNORE';
     setFieldMode(nextMode);
     setProtocolMode(nextMode);
-    setRelationMode(nextMode);
+    setRelationMode(nextRelationMode);
     try {
-      await previewFile(nextFile, {}, false, nextMode, nextMode, nextMode);
+      await previewFile(nextFile, {}, false, nextMode, nextMode, nextRelationMode);
       if (isPartner) {
         await previewPartnerNodes(nextFile);
         await previewPartnerDeletions(nextFile);
@@ -3009,6 +3076,7 @@ function PartialUpdatePanel({ api, projectId, onBack, onApplied }) {
 
   async function applySelected() {
     if (!file || checkedRows.length === 0) return;
+    if (partnerPackage && relationMode === 'REPLACE' && !confirm('송수신 관계를 JSON 목록으로 전체 덮어씁니다. JSON에서 숨긴 다른 노드의 관계도 삭제될 수 있습니다. 계속할까요?')) return;
     if (selectedConflictCount > 0) {
       alert('선택한 메시지에 정보코드 충돌이 있습니다. 충돌 항목의 정보코드를 수정한 뒤 다시 적용하세요.');
       return;
@@ -3156,11 +3224,18 @@ function PartialUpdatePanel({ api, projectId, onBack, onApplied }) {
               <label>
                 <span>송수신 반영</span>
                 <select value={relationMode} disabled={busy} onChange={e => changeRelationMode(e.target.value)}>
-                  <option value="MERGE">기존 유지 + 추가</option>
-                  <option value="REPLACE">JSON 기준 교체</option>
+                  <option value="IGNORE">반영 안 함</option>
+                  <option value="PARTIAL" disabled={!partnerPackage}>부분 반영 (추가·삭제)</option>
+                  <option value="REPLACE">덮어쓰기 (JSON 기준)</option>
                 </select>
               </label>
-              <span className="partial-update-mode-hint">{partnerPackage ? '협력사 수정본은 교체 모드로 초기 선택됩니다. 메시지 변경은 아래에서 별도 승인하세요.' : fieldMode === 'MERGE' ? '동명 필드는 _1, _2…로 추가' : '누락 필드는 삭제될 수 있음'}</span>
+              <span className="partial-update-mode-hint">
+                {relationMode === 'REPLACE'
+                  ? '주의: JSON에 없는 송수신 노드는 기존 관계에서도 삭제됩니다.'
+                  : relationMode === 'PARTIAL'
+                    ? '출력 당시 기준과 비교해 추가·삭제한 노드만 반영하며, 나머지 관계는 유지합니다.'
+                    : '메시지 변경은 반영하되 기존 송수신 관계는 변경하지 않습니다.'}
+              </span>
             </div>
             <div className="button-row compact">
               <button type="button" className="ghost" onClick={() => selectByStatus('CHANGED')}>변경 전체 선택</button>
@@ -3509,6 +3584,8 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
   const [fieldForm, setFieldForm] = useState(createEmptyFieldForm());
   const [draftFields, setDraftFields] = useState(() => fieldsToDraft(message.fields || []));
   const [draggingFieldKey, setDraggingFieldKey] = useState(null);
+  const [copyPickerOpen, setCopyPickerOpen] = useState(false);
+  const fieldCopyButtonRef = useRef(null);
   const [fieldColumnWidths, setFieldColumnWidths] = useState(() => {
     try {
       const stored = window.localStorage.getItem(FIELD_COLUMN_STORAGE_KEY);
@@ -3543,6 +3620,7 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
     setDraftFields(fieldsToDraft(message.fields || []));
     setFieldForm(createEmptyFieldForm());
     setDraggingFieldKey(null);
+    setCopyPickerOpen(false);
     onDirtyChange?.(false);
   }, [message.id, message.version]);
 
@@ -3659,6 +3737,29 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
     if (error) { alert(error); return; }
     setDraftFields([...draftFields, { ...nextField, order_index: draftFields.length + 1 }]);
     setFieldForm(createEmptyFieldForm());
+  }
+
+  function copySelectedFields(sourceFields) {
+    try {
+      const nextFields = copyFieldsIntoDraft({
+        sourceFields,
+        currentFields: draftFields,
+        destinationMessageId: message.id,
+        messages,
+        normalizeField: source => normalizeFieldDraft({
+          ...source,
+          array_size: fieldArrayInputValue(source),
+        }),
+        createClientId: makeTempFieldId,
+      });
+      const error = validateFieldDraftList(nextFields);
+      if (error) { alert(error); return false; }
+      setDraftFields(nextFields);
+      return true;
+    } catch (error) {
+      alert(error.message || '필드 복사 중 문제가 발생했습니다.');
+      return false;
+    }
   }
 
   function updateDraftField(fieldKey, changes) {
@@ -3798,7 +3899,15 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
             })}
               {draftFields.length === 0 && <tr><td colSpan="10" className="muted">저장된 필드가 없습니다. 아래 입력 행에서 새 필드를 추가하세요.</td></tr>}
               <tr className="field-add-row">
-                <td><span className="order-cell"><span className="order-pill">+</span></span></td>
+                <td><span className="order-cell"><span className="order-pill">+</span>
+                  <button type="button" ref={fieldCopyButtonRef}
+                    className="field-copy-launch"
+                    aria-label="다른 메시지에서 필드 복사" title="다른 메시지에서 필드 복사"
+                    aria-haspopup="dialog" aria-expanded={copyPickerOpen}
+                    onClick={() => setCopyPickerOpen(value => !value)}>
+                    <Copy size={14}/>
+                  </button>
+                </span></td>
                 <td><TypeSelect value={fieldForm} messages={availableTypeMessages} enums={availableTypeEnums} onChange={next => setFieldForm(normalizeFieldDraft(next))} compact /></td>
                 <td><input title={IDENTIFIER_HELP} placeholder="필드 이름" value={fieldForm.name || ''} {...overflowInputHandlers(fieldForm.name || '', IDENTIFIER_HELP)} onChange={e => { const name = sanitizeIdentifier(e.target.value); setFieldForm({ ...fieldForm, name, variable_name: name }); }} /></td>
                 <td><input placeholder="필드 용도" value={fieldForm.purpose || ''} {...overflowInputHandlers(fieldForm.purpose || '')} onChange={e => setFieldForm({ ...fieldForm, purpose: e.target.value })} /></td>
@@ -3811,6 +3920,13 @@ function MessageFieldPanel({ api, project, message, messages = [], labels = [], 
               </tr></tbody>
           </table>
         </div>
+        {copyPickerOpen && <FieldCopyPicker
+          anchorRef={fieldCopyButtonRef}
+          destinationMessageId={message.id}
+          messages={messages}
+          onCopy={copySelectedFields}
+          onClose={() => setCopyPickerOpen(false)}
+        />}
       </div>
     </section>
   );
@@ -4597,12 +4713,13 @@ function HistoryDetail({ history }) {
   );
 }
 
-function ExportPanel({ api, project, labels = [], integrationTargets = [], onOpenPartialUpdate }) {
+function ExportPanel({ api, project, labels = [], integrationTargets = [], messages = [], onOpenPartialUpdate }) {
   return (
     <UnifiedExportPanel
       project={project}
       labels={labels}
       integrationTargets={integrationTargets}
+      messages={messages}
       apiBase={API_BASE}
       onOpenPartialUpdate={onOpenPartialUpdate}
     />

@@ -1,8 +1,8 @@
 """Export a scoped, editable partner package based on Interfy's native JSON schema.
 
 Only selected nodes' related messages and transitive STRUCT/ENUM references are
-included; external nodes mentioned in those messages remain in the node list
-so the standalone editor can preserve complete TX/RX relationships.
+included. The optional restricted export hides unrelated TX/RX node names and
+node records without modifying the underlying project.
 """
 from __future__ import annotations
 
@@ -14,14 +14,16 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import Project, IntegrationTarget, User, Message, MessageField, MessageEnumValue, MessageGroupItem, MessageLabelItem, MessageTxLabelItem, MessageRxLabelItem, MessageTxTargetItem, MessageRxTargetItem, MessageChangeHistory, ChangeType
+from ..models import Project, IntegrationTarget, User, Message, MessageField, MessageEnumValue, MessageGroupItem, MessageLabelItem, MessageTxLabelItem, MessageRxLabelItem, MessageTxTargetItem, MessageRxTargetItem, MessageChangeHistory, ChangeType, SystemNodeProfile, SystemIpAssignment, SystemPortBinding, SystemTransportConnection
 from .project_json import export_project_json, _json_response, _safe_filename_part, _load_project_json
 from .backups import _create_project_backup
+from .system_configuration import _read_profile, _read_assignment, _read_binding, _read_connection
 
 
 router = APIRouter(tags=["collaboration"])
@@ -30,10 +32,12 @@ router = APIRouter(tags=["collaboration"])
 class PartnerExportRequest(BaseModel):
     target_ids: list[int] = Field(min_length=1)
     direction: str = "all"  # "tx", "rx" or "all"; old clients default to both
+    restrict_relations: bool = False  # Opt-in: expose only selected nodes in TX/RX lists.
+    extra_message_ids: list[int] = Field(default_factory=list)  # Optional unlinked STRUCT/Enum definitions.
 
 
 
-def build_partner_package(project_data: dict[str, Any], selected_names: list[str], node_ids: dict[str, int] | None = None, project_id: int | None = None, message_ids: dict[str, int] | None = None, direction: str = "all") -> dict[str, Any]:
+def build_partner_package(project_data: dict[str, Any], selected_names: list[str], node_ids: dict[str, int] | None = None, project_id: int | None = None, message_ids: dict[str, int] | None = None, direction: str = "all", restrict_relations: bool = False, extra_message_names: list[str] | None = None) -> dict[str, Any]:
     """Pure subset builder, also useful from regression tests."""
     direction = (direction or "all").strip().lower()
     if direction not in {"tx", "rx", "all"}:
@@ -50,6 +54,11 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
         })
     ]
     included = {row["struct_name"].lower() for row in initial}
+    additional = {str(name).lower() for name in (extra_message_names or [])}
+    unknown = additional - indexed.keys()
+    if unknown:
+        raise HTTPException(status_code=422, detail="프로젝트에 없는 추가 구조체가 포함되어 있습니다.")
+    included.update(additional)
     pending = list(included)
     while pending:
         row = indexed.get(pending.pop())
@@ -68,6 +77,15 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
         {**row, **({"interfy_id": message_ids[row["struct_name"].lower()]} if message_ids and row["struct_name"].lower() in message_ids else {})}
         for row in messages if row["struct_name"].lower() in included
     ]
+    if restrict_relations:
+        # Filter both roles, including dependency messages, before base snapshots
+        # are generated. Hidden targets must not appear in the JSON at all.
+        for row in package["messages"]:
+            for role in ("tx_targets", "rx_targets"):
+                row[role] = [
+                    name for name in row.get(role, [])
+                    if str(name).lower() in selected
+                ]
     available_names = {row["struct_name"].lower() for row in package["messages"]}
     package["groups"] = [
         {**group, "messages": [name for name in group.get("messages", []) if str(name).lower() in available_names]}
@@ -80,8 +98,9 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
         if any(str(name).lower() in available_names for name in label.get("messages", []))
     ]
     related_nodes = selected.copy()
-    for row in package["messages"]:
-        related_nodes.update(str(name).lower() for name in row.get("tx_targets", []) + row.get("rx_targets", []))
+    if not restrict_relations:
+        for row in package["messages"]:
+            related_nodes.update(str(name).lower() for name in row.get("tx_targets", []) + row.get("rx_targets", []))
     package["integration_targets"] = [
         {**node, **({"interfy_id": node_ids[node["name"].lower()]} if node_ids and node["name"].lower() in node_ids else {})}
         for node in project_data.get("integration_targets", [])
@@ -90,6 +109,7 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
     package["collaboration"] = {
         "project_id": project_id,
         "format": "interfy-partner-v1",
+        "restrict_relations": bool(restrict_relations),
         "exported_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
         "selected_targets": [
             node["name"] for node in package["integration_targets"]
@@ -100,6 +120,102 @@ def build_partner_package(project_data: dict[str, Any], selected_names: list[str
         "base_targets": copy.deepcopy(package["integration_targets"]),
     }
     return package
+
+
+def _selected_system_configuration(
+    db: Session, project_id: int, selected_node_ids: set[int],
+    restrict_relations: bool = False,
+) -> dict[str, Any]:
+    """Include connections touching selected nodes; optionally redact external peers.
+
+    Only selected-node profiles, IP allocations and bindings are exported.
+    A cross-boundary connection is still visible even when one end is hidden.
+    """
+    nodes = db.query(IntegrationTarget).filter(
+        IntegrationTarget.project_id == project_id,
+        IntegrationTarget.id.in_(selected_node_ids),
+    ).order_by(IntegrationTarget.name.asc()).all()
+    names = {node.id: node.name for node in nodes}
+    profiles = {
+        row.node_id: row
+        for row in db.query(SystemNodeProfile).filter(
+            SystemNodeProfile.project_id == project_id,
+            SystemNodeProfile.node_id.in_(selected_node_ids),
+        ).all()
+    }
+    allocations = db.query(SystemIpAssignment).filter(
+        SystemIpAssignment.project_id == project_id,
+        SystemIpAssignment.node_id.in_(selected_node_ids),
+    ).order_by(SystemIpAssignment.ip_address.asc()).all()
+    ip_ids = {row.id for row in allocations}
+    ips = {row.id: row for row in allocations}
+    bindings = db.query(SystemPortBinding).filter(
+        SystemPortBinding.project_id == project_id,
+        SystemPortBinding.ip_assignment_id.in_(ip_ids),
+    ).order_by(SystemPortBinding.id.asc()).all()
+    connections = db.query(SystemTransportConnection).filter(
+        SystemTransportConnection.project_id == project_id,
+        or_(
+            SystemTransportConnection.server_ip_id.in_(ip_ids),
+            SystemTransportConnection.client_ip_id.in_(ip_ids),
+        ),
+    ).order_by(SystemTransportConnection.id.asc()).all()
+
+    # A selected node's connection may lead to a peer outside the package.
+    # Resolve both endpoint names/IPs for normal exports, then redact external
+    # endpoints BEFORE serializing a restricted partner package.
+    endpoint_ip_ids = {
+        endpoint_id
+        for connection in connections
+        for endpoint_id in (connection.server_ip_id, connection.client_ip_id)
+    }
+    endpoint_ips = {
+        row.id: row
+        for row in db.query(SystemIpAssignment).filter(
+            SystemIpAssignment.project_id == project_id,
+            SystemIpAssignment.id.in_(endpoint_ip_ids),
+        ).all()
+    }
+    endpoint_node_ids = {row.node_id for row in endpoint_ips.values()}
+    endpoint_node_names = {
+        node.id: node.name
+        for node in db.query(IntegrationTarget).filter(
+            IntegrationTarget.project_id == project_id,
+            IntegrationTarget.id.in_(endpoint_node_ids),
+        ).all()
+    }
+
+    def serialize_connection(connection: SystemTransportConnection) -> dict[str, Any]:
+        record = _read_connection(connection, endpoint_ips, endpoint_node_names)
+        if not restrict_relations:
+            return record
+        hidden_endpoint = False
+        for role in ("server", "client"):
+            endpoint = endpoint_ips.get(getattr(connection, f"{role}_ip_id"))
+            if endpoint is None or endpoint.node_id not in selected_node_ids:
+                hidden_endpoint = True
+                record[f"{role}_ip_id"] = None
+                record[f"{role}_binding_id"] = None
+                record[f"{role}_node_id"] = None
+                record[f"{role}_node_name"] = "선택 범위 외"
+                record[f"{role}_ip"] = "비공개"
+                record[f"{role}_port"] = None
+                record[f"{role}_port_mode"] = None
+        if hidden_endpoint:
+            # User-written notes can themselves reveal the hidden peer.
+            record["note"] = ""
+        return record
+
+    return {
+        "readonly": True,
+        "nodes": [_read_profile(node, profiles.get(node.id)) for node in nodes],
+        "ip_assignments": [
+            {key: value for key, value in _read_assignment(row, names).items() if key != "is_reserved"}
+            for row in allocations
+        ],
+        "port_bindings": [_read_binding(row, ips, names) for row in bindings],
+        "connections": [serialize_connection(row) for row in connections],
+    }
 
 
 @router.post("/projects/{project_id}/collaboration/export")
@@ -125,7 +241,18 @@ def export_partner_package(
     node_ids = {node.name.lower(): node.id for node in all_nodes}
     all_messages = db.query(Message).filter(Message.project_id == project_id).all()
     message_ids = {(message.struct_name or message.name).lower(): message.id for message in all_messages}
-    content = build_partner_package(project_data, [target.name for target in targets], node_ids, project_id, message_ids, direction=payload.direction)
+    allowed_extra = {message.id: (message.struct_name or message.name) for message in all_messages}
+    invalid_extra = set(payload.extra_message_ids) - allowed_extra.keys()
+    if invalid_extra:
+        raise HTTPException(status_code=422, detail="현재 프로젝트에 없는 구조체가 선택되어 있습니다.")
+    content = build_partner_package(
+        project_data, [target.name for target in targets], node_ids, project_id,
+        message_ids, direction=payload.direction, restrict_relations=payload.restrict_relations,
+        extra_message_names=[allowed_extra[key] for key in set(payload.extra_message_ids)],
+    )
+    content["system_configuration"] = _selected_system_configuration(
+        db, project_id, ids, restrict_relations=payload.restrict_relations,
+    )
     base = _safe_filename_part(project.acronym or project.name or "interfy")
     return _json_response(content, f"{base}-partner-package.json")
 
