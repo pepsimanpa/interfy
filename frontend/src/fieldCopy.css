@@ -1,8 +1,10 @@
 /* Floating field selector renders in document.body so wide, scrollable tables cannot clip it. */
+.message-field-table .field-add-row td:first-child { padding-left: 4px; padding-right: 4px; }
+.message-field-table .field-add-row .order-pill { min-width: 19px; width: 19px; height: 23px; }
 .message-field-table .field-add-row .field-copy-launch {
-  width: 25px;
-  height: 27px;
-  min-height: 27px;
+  width: 22px;
+  height: 26px;
+  min-height: 26px;
   padding: 3px;
   border-radius: 6px;
   background: transparent;
