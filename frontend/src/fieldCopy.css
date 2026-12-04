@@ -1,0 +1,113 @@
+/* Floating field selector renders in document.body so wide, scrollable tables cannot clip it. */
+.message-field-table .field-add-row .field-copy-launch {
+  width: 25px;
+  height: 27px;
+  min-height: 27px;
+  padding: 3px;
+  border-radius: 6px;
+  background: transparent;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  flex-shrink: 0;
+}
+.message-field-table .field-add-row .field-copy-launch:hover,
+.message-field-table .field-add-row .field-copy-launch[aria-expanded="true"] {
+  background: #dbeafe;
+  filter: none;
+}
+.message-field-table .field-add-row .order-cell {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.field-copy-popover {
+  position: fixed;
+  z-index: 2000;
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(78vh, 590px);
+  overflow-y: auto;
+  background: #fff;
+  color: #172033;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 18px 55px rgba(15, 23, 42, .28);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  white-space: normal;
+}
+.field-copy-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.field-copy-head strong { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.field-copy-head small { display: block; margin-top: 4px; color: #64748b; font-size: 11px; }
+.field-copy-popover .field-copy-icon-button {
+  display: grid; place-items: center; background: transparent; color: #64748b;
+  width: 28px; height: 28px; padding: 3px; border-radius: 7px;
+}
+.field-copy-popover .field-copy-icon-button:hover { background: #eff6ff; }
+.field-copy-search {
+  display: flex; flex-direction: row; align-items: center; gap: 7px; padding: 0 9px;
+  border: 1px solid #cbd5e1; border-radius: 7px; color: #64748b;
+}
+.field-copy-search input {
+  flex: 1; min-width: 0; padding: 9px 0; border: 0; border-radius: 0; outline: none;
+  background: transparent; color: inherit; font-size: 12px; box-shadow: none;
+}
+.field-copy-search:focus-within { border-color: #2563eb; outline: 1px solid #2563eb; }
+.field-copy-message-list, .field-copy-field-list {
+  overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 7px; flex-shrink: 1;
+  min-height: 46px;
+}
+.field-copy-message-list { max-height: 142px; }
+.field-copy-field-list { max-height: 154px; }
+.field-copy-popover .field-copy-message {
+  background: transparent; color: inherit; border: 0; border-bottom: 1px solid #e2e8f0;
+  width: 100%; padding: 8px; display: flex; text-align: left; justify-content: space-between;
+  gap: 8px; align-items: center; border-radius: 0; white-space: normal;
+}
+.field-copy-message.selected, .field-copy-message:hover { background: #eff6ff; filter: none; }
+.field-copy-message > span { min-width: 0; flex: 1; }
+.field-copy-message strong { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.field-copy-message small { display: block; color: #64748b; font-size: 10px; margin-top: 2px; }
+.field-copy-divider { border-top: 1px solid #e2e8f0; }
+.field-copy-section-title { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.field-copy-section-title strong { font-size: 12px; }
+.field-copy-section-title small { color: #64748b; font-size: 11px; }
+.field-copy-select-all { color: #475569; font-size: 11px; }
+.field-copy-select-all label, .field-copy-field { display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
+.field-copy-popover input[type="checkbox"] { width: 15px; height: 15px; margin: 0; flex-shrink: 0; }
+.field-copy-field { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; min-width: 0; }
+.field-copy-field:last-child, .field-copy-message:last-child { border-bottom: 0; }
+.field-copy-field span { display: grid; gap: 2px; min-width: 0; }
+.field-copy-field strong { font-size: 12px; overflow-wrap: anywhere; }
+.field-copy-field small { font-size: 10px; color: #64748b; overflow-wrap: anywhere; }
+.field-copy-field.disabled { opacity: .45; cursor: not-allowed; }
+.field-copy-hint { margin: 0; line-height: 1.45; color: #64748b; font-size: 11px; }
+.field-copy-empty { margin: 0; text-align: center; padding: 16px; color: #64748b; font-size: 12px; }
+.field-copy-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.field-copy-popover .field-copy-cancel { background: #eef2f7; color: #334155; }
+.field-copy-popover .field-copy-confirm { background: #2563eb; color: white; }
+.field-copy-popover .field-copy-confirm:disabled { background: #94a3b8; color: white; }
+
+:root[data-theme="dark"] .message-field-table .field-add-row .field-copy-launch {
+  border-color: #3c536f; color: #9ec8ff;
+}
+:root[data-theme="dark"] .message-field-table .field-add-row .field-copy-launch:hover,
+:root[data-theme="dark"] .message-field-table .field-add-row .field-copy-launch[aria-expanded="true"] { background: #30445e; }
+:root[data-theme="dark"] .field-copy-popover { background: #252526; color: #ddd; border-color: #56565a; }
+:root[data-theme="dark"] .field-copy-head small,
+:root[data-theme="dark"] .field-copy-section-title small,
+:root[data-theme="dark"] .field-copy-message small,
+:root[data-theme="dark"] .field-copy-field small,
+:root[data-theme="dark"] .field-copy-hint,
+:root[data-theme="dark"] .field-copy-empty { color: #aaa; }
+:root[data-theme="dark"] .field-copy-search,
+:root[data-theme="dark"] .field-copy-message-list,
+:root[data-theme="dark"] .field-copy-field-list { border-color: #505054; }
+:root[data-theme="dark"] .field-copy-popover .field-copy-message,
+:root[data-theme="dark"] .field-copy-field { border-bottom-color: #45484d; }
+:root[data-theme="dark"] .field-copy-message.selected,
+:root[data-theme="dark"] .field-copy-message:hover { background: #34465a; }
+:root[data-theme="dark"] .field-copy-popover .field-copy-cancel { background: #3b3e43; color: #ddd; }
+:root[data-theme="dark"] .field-copy-popover .field-copy-icon-button { color: #ddd; }
