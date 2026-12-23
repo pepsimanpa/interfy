@@ -15,6 +15,19 @@ input,textarea,select{width:100%;padding:7px 9px;min-width:0;border:1px solid #4
 input[type=checkbox]{width:auto}textarea{min-height:60px;resize:vertical}h1,h2,h3,p{margin:0}
 header{display:flex;align-items:center;gap:13px;padding:12px 16px;border-bottom:1px solid #36383b;background:#212225}
 header h1{font-size:17px;letter-spacing:-.3px}header .brand{display:grid;gap:3px;min-width:185px}header small{font-size:10px;color:#aaa}
+header button.brand-trigger{background:transparent;border:0;color:inherit;text-align:left;padding:4px 7px;cursor:pointer}
+header button.brand-trigger:hover{background:#303b47}
+header button.brand-trigger:focus-visible{outline:2px solid #82b0d7;outline-offset:2px}
+.about-overlay[hidden]{display:none}
+.about-overlay{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px}
+.about-dialog{background:#25282d;border:1px solid #56728a;border-radius:12px;padding:20px;width:min(440px,100%);max-height:calc(100vh - 40px);overflow-y:auto;box-shadow:0 22px 65px rgba(0,0,0,.65)}
+.about-dialog h2{font-size:18px;margin:0}
+.about-dialog p{font-size:11px;color:#b4bac2;margin-top:4px}
+.about-details{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 10px;margin:18px 0 20px}
+.about-details dt,.about-details dd{padding:9px 0;border-bottom:1px solid #41464c;margin:0;overflow-wrap:anywhere;font-size:12px}
+.about-details dt{color:#acb5c0}.about-details dd{color:#f0f5fa;font-weight:600}
+.about-details code{font-size:12px;user-select:all}
+.about-actions{display:flex;justify-content:flex-end;gap:8px}
 header .actions{display:flex;gap:7px;margin-left:auto;align-items:center;flex-wrap:wrap}
 .notice{padding:8px 14px;border-bottom:1px solid #35383a;color:#aaa;font-size:11px}
 .layout{display:grid;grid-template-columns:290px minmax(0,1fr);height:calc(100vh - 113px);min-height:420px}
@@ -44,8 +57,8 @@ main{overflow:auto;padding:20px 22px 50px;min-width:0}.editor{max-width:1060px}
 .resizable-table .col-resizer:hover,.resizable-table .col-resizer.dragging{background:rgba(130,176,215,.45)}
 .resizable-table td{overflow:hidden}
 .resizable-table td input,.resizable-table td select,.resizable-table td textarea{width:100%;min-width:0;max-width:100%}
-.resizable-table .field-range-cell{min-width:0}
-.resizable-table .field-range{width:100%;min-width:0;resize:vertical}
+.resizable-table td textarea.field-expand{display:block;min-height:34px;height:34px;max-height:320px;resize:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;overflow-y:hidden}
+.resizable-table td textarea.field-expand:focus{outline:1px solid #82b0d7;border-color:#82b0d7}
 .resizable-table td .controls{white-space:nowrap}
 body.resizing-columns{cursor:col-resize!important;user-select:none!important}
 th{text-align:left;font-size:10px;color:#aaa;font-weight:600;background:#2a2c30}
@@ -70,8 +83,11 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 .node-diagram .node-select{cursor:pointer;outline:none}
 .node-diagram .node-select:hover .node-box,.node-diagram .node-select:focus-visible .node-box,.node-diagram .node-select.selected .node-box{fill:#3b5266;stroke:#ffcf7d;stroke-width:2}
 .node-diagram .node-select:hover .hub,.node-diagram .node-select:focus-visible .hub{stroke:#ffcf7d;stroke-width:2.5}
-.field-range{width:290px;min-width:240px;min-height:112px;line-height:1.6;resize:both;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}
-.field-range-cell{min-width:265px;vertical-align:top}
+.config-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:15px}
+.config-tabs button.active{background:#355a7a;border-color:#82b0d7}
+.config-table{min-width:650px;font-size:12px}
+.config-table th,.config-table td{padding:9px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}
+.config-note{margin:0 0 14px;color:#a0a3aa;font-size:12px}
 .node-diagram text{fill:#e1e9f0;font-size:12px;pointer-events:none}
 .node-diagram .dim{fill:#9eacba;font-size:10px}
 .node-diagram .lane-in{fill:#83d7cb}.node-diagram .lane-out{fill:#a0c7f5}
@@ -80,7 +96,7 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 </head>
 <body>
 <header>
-  <div class="brand"><h1>Interfy Partner Editor</h1><small>오프라인 협력사 노드·메시지 편집기</small></div>
+  <button id="about-open" class="brand brand-trigger" type="button" title="오프라인 편집기 버전 정보" aria-label="Interfy Partner Editor 프로그램 정보"><h1>Interfy Partner Editor</h1><small>오프라인 협력사 노드·메시지 편집기</small></button>
   <div class="actions">
     <button id="open">JSON 열기</button>
     <button id="validate">검증</button>
@@ -88,10 +104,22 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
   </div>
   <input id="file" type="file" accept=".json,application/json" hidden>
 </header>
+<div class="about-overlay" id="about-backdrop" hidden>
+  <section class="about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-heading">
+    <h2 id="about-heading">About Interfy Partner Editor</h2>
+    <p>Offline Interface Message &amp; Node Editor</p>
+    <dl class="about-details">
+      <dt>오프라인 편집기 버전</dt><dd id="about-editor-version">v__INTERFY_PARTNER_VERSION__</dd>
+      <dt>빌드 일자</dt><dd id="about-build-time">__INTERFY_BUILD_TIMESTAMP__</dd>
+      <dt>Git Commit</dt><dd><code id="about-build-commit">__INTERFY_BUILD_COMMIT__</code></dd>
+    </dl>
+    <div class="about-actions"><button id="about-close" type="button">닫기</button></div>
+  </section>
+</div>
 <div class="notice">인터넷 연결 없이 동작합니다. Chrome·Edge에서는 JSON 저장 시 열었던 원본 파일에 덮어씁니다(브라우저 쓰기 권한 필요). 미지원 브라우저에서는 파일 선택 또는 다운로드로 저장합니다.</div>
 <div class="layout">
   <aside>
-    <nav><button class="active" id="tab-nodes">노드</button><button id="tab-messages">메시지 / Enum</button></nav>
+    <nav><button class="active" id="tab-nodes">노드</button><button id="tab-messages">메시지 / Enum</button><button id="tab-config">장비 설정</button></nav>
     <div class="sidebar-tools"><input id="search" placeholder="이름 검색"><button id="add" title="현재 항목 추가">+ 추가</button></div>
     <div id="list" class="list"></div>
   </aside>
@@ -101,7 +129,7 @@ td .controls{display:flex;gap:3px}td .controls button{padding:5px}
 <script>
 'use strict';
 (function(){
-var data=null, tab='nodes', active=-1, selectedEdge=null, dirty=false, filename='interfy-partner-edited.json', fileHandle=null, saving=false;
+var data=null, tab='nodes', configTab='nodes', active=-1, selectedEdge=null, dirty=false, filename='interfy-partner-edited.json', fileHandle=null, saving=false;
 var tableWidths={STRUCT:[145,112,160,110,150,300,95,150,115],ENUM:[180,140,290,115]};
 var basic=['bool','char','int8','uint8','int16','uint16','int32','uint32','int64','uint64','float','double'];
 var enumTypes=['int8','uint8','int16','uint16','int32','uint32','int64','uint64'];
@@ -113,7 +141,7 @@ function mark(){dirty=true;stats();}
 function stats(){
  $('stats').textContent=data?(data.integration_targets.length+'개 노드 · '+data.messages.length+'개 메시지/Enum'+(dirty?' · ● 미저장':'')):'';
 }
-function records(){return data?(tab==='nodes'?data.integration_targets:data.messages):[];}
+function records(){return data?(tab==='nodes'?data.integration_targets:tab==='messages'?data.messages:[]):[];}
 function selected(){return records()[active]||null;}
 function options(values,value){return values.map(function(v){return '<option value="'+esc(v)+'"'+(String(v)===String(value)?' selected':'')+'>'+esc(v)+'</option>';}).join('');}
 function input(k,v,type){return '<input data-key="'+esc(k)+'" value="'+esc(v)+'"'+(type?' type="'+type+'"':'')+'>';}
@@ -158,15 +186,19 @@ async function openProject(){
 }
 function changeTab(next){tab=next;active=-1;selectedEdge=null;render();}
 function render(){
- $('tab-nodes').classList.toggle('active',tab==='nodes');$('tab-messages').classList.toggle('active',tab==='messages');
+ $('tab-nodes').classList.toggle('active',tab==='nodes');
+ $('tab-messages').classList.toggle('active',tab==='messages');
+ $('tab-config').classList.toggle('active',tab==='config');
+ $('search').disabled=tab==='config';
+ $('add').disabled=tab==='config';
  var q=$('search').value.trim().toLowerCase();var rows=records();var list='';
  rows.forEach(function(row,i){
   var label=tab==='nodes'?row.name:row.struct_name;var sub=tab==='nodes'?(row.description||'설명 없음'):((row.definition_type||'STRUCT')+' · '+(row.name||''));
   if(q&&(label+' '+sub).toLowerCase().indexOf(q)<0)return;
   list+='<button class="list-item'+(i===active?' active':'')+'" data-select="'+i+'"><strong>'+esc(label)+'</strong><small>'+esc(sub)+'</small></button>';
  });
- $('list').innerHTML=list||'<div class="empty">표시할 항목이 없습니다.</div>';
- $('editor').innerHTML=!data?'<div class="empty"><h2>작업 패키지 열기</h2><p>Interfy에서 내보낸 JSON을 먼저 불러와 주세요.</p></div>':active<0?'<div class="empty">왼쪽에서 노드 또는 메시지를 선택하세요.</div>':tab==='nodes'?renderNode():renderMessage();
+ $('list').innerHTML=tab==='config'?'<div class="empty">장비 설정은 오른쪽에서 조회할 수 있습니다.</div>':(list||'<div class="empty">표시할 항목이 없습니다.</div>');
+ $('editor').innerHTML=!data?'<div class="empty"><h2>작업 패키지 열기</h2><p>Interfy에서 내보낸 JSON을 먼저 불러와 주세요.</p></div>':tab==='config'?renderConfiguration():active<0?'<div class="empty">왼쪽에서 노드 또는 메시지를 선택하세요.</div>':tab==='nodes'?renderNode():renderMessage();
  stats();
 }
 // Node-centric topology derived only from existing tx_targets/rx_targets arrays.
@@ -233,6 +265,47 @@ function renderNodeDiagram(nodeName){
  '<text x="'+cx+'" y="'+(cy+13)+'" text-anchor="middle" font-weight="bold">'+diagramText(nodeName,19)+'</text></g></svg>';
  return '<div class="panel"><h3>관계도</h3><div class="diagram-scroll">'+svg+'</div></div>';
 }
+function renderConfiguration(){
+ var cfg=data.system_configuration;
+ if(!cfg)return '<div class="empty"><h2>장비 설정 정보 없음</h2><p>이 JSON에는 장비 ID·IP·PORT 데이터가 없습니다. 최신 Interfy에서 노드별 JSON을 다시 출력하세요.</p></div>';
+ var views=[
+  {id:'nodes',label:'장비·SW'},
+  {id:'ips',label:'IP·NIC'},
+  {id:'ports',label:'PORT'},
+  {id:'connections',label:'통신 연결'}
+ ];
+ var tables={
+  nodes:{rows:cfg.nodes||[],cols:[
+   ['name','노드'],['device_id','Device ID'],['hardware_name','탑재 HW'],['hostname','Hostname'],
+   ['software_id','SW 고유 ID'],['hardware_id','HW 고유 ID'],['note','비고']]},
+  ips:{rows:cfg.ip_assignments||[],cols:[
+   ['node_name','노드'],['interface_name','NIC / 구분'],['ip_address','IP 주소'],['note','비고']]},
+  ports:{rows:cfg.port_bindings||[],cols:[
+   ['node_name','노드'],['ip_address','IP 주소'],['protocol','프로토콜'],
+   ['port_mode','바인딩 방식'],['port','포트'],['description','용도 / 비고']]},
+  connections:{rows:cfg.connections||[],cols:[
+   ['server_node_name','Server 노드'],['server_ip','Server IP'],['server_port','Server PORT'],
+   ['client_node_name','Client 노드'],['client_ip','Client IP'],['client_port','Client PORT'],
+   ['protocol','프로토콜'],['note','비고']]}
+ };
+ var table=tables[configTab]||tables.nodes;
+ function valueOf(row,key){
+  if(key==='port'&&row.port_mode==='AUTO')return 'AUTO';
+  if((key==='server_port'||key==='client_port')&&row[key.replace('_port','_node_name')]==='선택 범위 외')return '비공개';
+  if((key==='server_port'||key==='client_port')&&row[key.replace('_port','_port_mode')]==='AUTO')return 'AUTO';
+  return row[key]==null||row[key]===''?'—':String(row[key]);
+ }
+ return '<div class="section-title"><h2>장비 구성 정보</h2><span class="pill">조회 전용</span></div>'+
+  '<p class="config-note">선택 노드의 출력 시점 설정입니다. 여기서 수정할 수 없으며, JSON 재반영 시 장비 설정은 변경되지 않습니다.</p>'+
+  (configTab==='connections'?'<p class="config-note">선택 노드가 Server 또는 Client로 참여한 연결을 모두 표시합니다. 관계 제한 JSON에서는 미선택 상대 노드의 IP·PORT가 비공개로 표시됩니다.</p>':'')+
+  '<div class="config-tabs">'+views.map(function(view){return '<button type="button" class="'+(configTab===view.id?'active':'')+'" data-config-view="'+view.id+'">'+view.label+'</button>';}).join('')+'</div>'+
+  '<div class="panel"><h3>'+esc((views.find(function(view){return view.id===configTab;})||views[0]).label)+' ('+table.rows.length+')</h3>'+
+  '<div class="table-wrap"><table class="config-table"><thead><tr>'+table.cols.map(function(col){return '<th>'+esc(col[1])+'</th>';}).join('')+'</tr></thead><tbody>'+
+  (table.rows.map(function(row){return '<tr>'+table.cols.map(function(col){return '<td>'+esc(valueOf(row,col[0]))+'</td>';}).join('')+'</tr>';}).join('')||
+    '<tr><td colspan="'+table.cols.length+'">등록된 설정 정보가 없습니다.</td></tr>')+
+  '</tbody></table></div></div>';
+}
+
 function renderNode(){
  var n=selected(),related=data.messages.filter(function(m){return (m.tx_targets||[]).includes(n.name)||(m.rx_targets||[]).includes(n.name);});
  var filtering=selectedEdge&&selectedEdge.node===n.name;
@@ -277,7 +350,11 @@ function renderMessage(){
  var rows=isEnum?m.enum_values:m.fields;
  var headers=isEnum?['이름','정수 값','설명','순서']:['필드명','종류','자료형/참조','배열 차원','용도','범위','단위','비고','순서'];
  var body=rows.map(function(f,i){
-  function cell(prop,val){return '<td><input data-row="'+i+'" data-prop="'+prop+'" value="'+esc(val==null?'':val)+'"></td>';}
+  function cell(prop,val){
+   if(['purpose','unit','note','description'].includes(prop))
+    return '<td><textarea class="field-expand" rows="1" aria-expanded="false" data-row="'+i+'" data-prop="'+prop+'" aria-label="'+({purpose:'용도',unit:'단위',note:'비고',description:'설명'}[prop]||prop)+'">'+esc(val==null?'':val)+'</textarea></td>';
+   return '<td><input data-row="'+i+'" data-prop="'+prop+'" value="'+esc(val==null?'':val)+'"></td>';
+  }
   var middle='';
   if(isEnum) middle=cell('name',f.name)+cell('value',f.value)+cell('description',f.description);
   else{
@@ -286,7 +363,7 @@ function renderMessage(){
    middle=cell('name',f.name)+'<td><select data-row="'+i+'" data-prop="type_kind">'+options(['BASIC','MESSAGE','ENUM'],kind)+'</select></td>'+ 
     '<td><select data-row="'+i+'" data-prop="data_type">'+options(choices,f.data_type||f.ref_message||'')+'</select></td>'+ 
     cell('array_dimensions',f.array_dimensions||'')+cell('purpose',f.purpose||'')+
-    '<td class="field-range-cell"><textarea class="field-range" rows="4" data-row="'+i+'" data-prop="value_range" title="범위 상세 입력 (여러 줄 가능)" placeholder="값 범위, 조건, 제약사항을 여러 줄로 입력">'+esc(f.value_range||'')+'</textarea></td>'+
+    '<td><textarea class="field-expand" rows="1" aria-expanded="false" aria-label="범위" data-row="'+i+'" data-prop="value_range" placeholder="값 범위, 조건, 제약사항">'+esc(f.value_range||'')+'</textarea></td>'+
     cell('unit',f.unit||'')+cell('note',f.note||'');
   }
   return '<tr>'+middle+'<td><div class="controls"><button data-action="up" data-row="'+i+'" title="위로">↑</button><button data-action="down" data-row="'+i+'" title="아래로">↓</button><button class="danger" data-action="remove-row" data-row="'+i+'" title="삭제">×</button></div></td></tr>';
@@ -296,7 +373,7 @@ function renderMessage(){
  var tableWidth=widths.reduce(function(total,w){return total+w;},0);
  var fields='<div class="panel"><div class="panel-head"><h3>'+(isEnum?'Enum 값':'필드 정의')+' ('+rows.length+')</h3><button data-action="add-row">+ 추가</button></div>'+ 
  '<div class="table-wrap"><table class="resizable-table" data-table-kind="'+layoutKey+'" style="width:'+tableWidth+'px">'+colgroup+'<thead><tr>'+headers.map(function(x,i){return '<th>'+esc(x)+'<span class="col-resizer" data-resize-col="'+i+'" title="드래그하여 열 너비 조절"></span></th>';}).join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+ 
- '<p class="hint" style="margin-top:10px">열 제목 오른쪽 경계를 드래그하여 너비를 조절할 수 있습니다. 필드 순서는 ↑/↓ 버튼으로 바꿀 수 있습니다.</p></div>';
+ '<p class="hint" style="margin-top:10px">열 제목 오른쪽 경계를 드래그하여 너비를 조절할 수 있습니다. 용도·범위·단위·비고 칸은 평소 한 줄로 표시되며, 편집 중에는 내용에 맞춰 세로로 확대됩니다. 마우스를 올리면 잘린 내용을 확인할 수 있습니다. 필드 순서는 ↑/↓ 버튼으로 바꿀 수 있습니다.</p></div>';
  return top+metadata+relations+fields;
 }
 function add(){
@@ -352,7 +429,7 @@ function onHeaderChange(key,value){
  }
  mark();render();
 }
-function changeTableRow(i,prop,value){
+function changeTableRow(i,prop,value,refresh){
  var m=selected(),list=m.definition_type==='ENUM'?m.enum_values:m.fields;
  var row=list[i];if(!row)return;
  if(prop==='type_kind'){
@@ -362,7 +439,7 @@ function changeTableRow(i,prop,value){
   row.data_type=value;row.ref_message=row.type_kind==='BASIC'?'':value;
  }else if(prop==='value')row.value=value===''?'':Number(value);
  else row[prop]=value;
- mark();render();
+ mark();if(refresh!==false)render();
 }
 function rowAction(action,index){
  var m=selected(),list=m.definition_type==='ENUM'?m.enum_values:m.fields;
@@ -467,17 +544,71 @@ async function save(){
   else{status('저장 실패: 수정 내용은 유지됩니다.','error');alert('JSON 파일을 저장할 수 없습니다.\n'+e.message);}
  }finally{saving=false;$('save').disabled=false;}
 }
+// About works in this downloaded, standalone file without an Interfy server.
+['about-editor-version','about-build-time','about-build-commit'].forEach(function(id){
+ var el=$(id);
+ if(el && el.textContent.indexOf('__INTERFY_')!==-1)el.textContent='미기록 (개발 원본)';
+});
+function openAbout(){
+ $('about-backdrop').hidden=false;
+ $('about-close').focus();
+}
+function closeAbout(){
+ $('about-backdrop').hidden=true;
+ $('about-open').focus();
+}
+$('about-open').addEventListener('click',openAbout);
+$('about-close').addEventListener('click',closeAbout);
+$('about-backdrop').addEventListener('mousedown',function(event){
+ if(event.target===this)closeAbout();
+});
+document.addEventListener('keydown',function(event){
+ if(event.key==='Escape'&&!$('about-backdrop').hidden)closeAbout();
+});
 $('open').addEventListener('click',openProject);
 $('file').addEventListener('change',function(e){if(e.target.files[0])load(e.target.files[0],null);e.target.value='';});
 $('save').addEventListener('click',save);
 $('validate').addEventListener('click',function(){var errors=validate();alert(errors.length?'검증 오류 '+errors.length+'건\n'+errors.join('\n'):'검증 완료: 오류 없음');status(errors.length?'검증 오류 '+errors.length+'건':'검증 완료: 오류 없음',errors.length?'error':'message');});
 $('tab-nodes').addEventListener('click',function(){changeTab('nodes');});
 $('tab-messages').addEventListener('click',function(){changeTab('messages');});
+$('tab-config').addEventListener('click',function(){changeTab('config');});
 $('search').addEventListener('input',render);
 $('add').addEventListener('click',add);
 $('list').addEventListener('click',function(e){var b=e.target.closest('[data-select]');if(b){active=Number(b.dataset.select);selectedEdge=null;render();}});
+// Match Interfy's inline expandable field editor; preserve the table and current focus.
+function sizeFieldTextarea(target){
+ var focused=target===document.activeElement;
+ target.setAttribute('aria-expanded',String(focused));
+ if(!focused){target.style.height='';target.style.overflowY='hidden';target.scrollTop=0;return;}
+ target.style.height='auto';
+ var border=target.offsetHeight-target.clientHeight;
+ var needed=target.scrollHeight+border;
+ target.style.height=Math.max(34,Math.min(320,needed))+'px';
+ target.style.overflowY=needed>320?'auto':'hidden';
+}
+function updateFieldTitle(target){
+ var value=target.value;
+ target.title=value&&(value.includes('\n')||target.scrollWidth>target.clientWidth+1||target.scrollHeight>target.clientHeight+1)?value:'';
+}
+$('editor').addEventListener('focusin',function(e){
+ if(e.target.matches('textarea.field-expand'))sizeFieldTextarea(e.target);
+});
+$('editor').addEventListener('focusout',function(e){
+ if(!e.target.matches('textarea.field-expand'))return;
+ e.target.setAttribute('aria-expanded','false');e.target.style.height='';e.target.style.overflowY='hidden';e.target.scrollTop=0;
+});
+$('editor').addEventListener('input',function(e){
+ var target=e.target;
+ if(!target.matches('textarea.field-expand')||!data||!selected())return;
+ changeTableRow(Number(target.dataset.row),target.dataset.prop,target.value,false);
+ sizeFieldTextarea(target);updateFieldTitle(target);
+});
+$('editor').addEventListener('mousemove',function(e){
+ if(e.target.matches('textarea.field-expand'))updateFieldTitle(e.target);
+});
 $('editor').addEventListener('change',function(e){
  var target=e.target;if(!data||!selected())return;
+ if(target.matches('textarea.field-expand'))return; // already saved on input without replacing the DOM
  if(target.dataset.direction){
   var m=selected(),which=target.dataset.direction,name=target.dataset.node;
   if(target.checked&&!m[which].includes(name))m[which].push(name);
@@ -530,6 +661,8 @@ $('editor').addEventListener('pointerdown',function(e){
  document.addEventListener('pointercancel',stop);
 });
 $('editor').addEventListener('click',function(e){
+ var configButton=e.target.closest('[data-config-view]');
+ if(configButton){configTab=configButton.dataset.configView;render();return;}
  var diagramNode=e.target.closest('[data-diagram-node]');
  if(diagramNode){selectDiagramNode(diagramNode);return;}
  var edge=e.target.closest('[data-edge-peer]');

@@ -210,8 +210,23 @@ def array_suffix(field) -> str:
     return "".join(f"[{part}]" for part in parts)
 
 
+def _header_decimal_literal(value, *, period: bool = False) -> str:
+    """Emit a base-10 integer macro rather than a quoted string or octal literal."""
+    text = str(value if value is not None else "").strip()
+    if period and text in {"", "비주기"}:
+        return "0"
+    if not re.fullmatch(r"[0-9]+", text):
+        raise ValueError(f"Invalid numeric value for C header macro: {text!r}")
+    return str(int(text, 10))
+
+
+def _header_inline_comment(value) -> str:
+    """C/C++ // comments must not contain embedded newlines from user text."""
+    return " ".join(str(value or "").split())
+
+
 def render_field_h(field) -> str:
-    comment_text = field_comment_text(field)
+    comment_text = _header_inline_comment(field_comment_text(field))
     comment = f" // {comment_text}" if comment_text else ""
     suffix = array_suffix(field)
     member_name = to_idl_identifier(field_variable_name(field), "field")
@@ -239,19 +254,19 @@ def render_header(project_name: str, messages: list[Message], project_acronym: s
         macro = to_macro_name(generated_type_name(message))
         type_name = to_idl_identifier(generated_type_name(message), "Message")
         display_comment = message.name if message.name != generated_type_name(message) else message.description
-        lines.append(f"// {display_comment}" if display_comment else f"// {generated_type_name(message)}")
+        lines.append(f"// {_header_inline_comment(display_comment)}" if display_comment else f"// {_header_inline_comment(generated_type_name(message))}")
         lines.append(f"#define {macro}_VERSION {message.version}")
         if getattr(message, "infocode", None):
-            lines.append(f"#define {macro}_INFOCODE \"{message.infocode}\"")
+            lines.append(f"#define {macro}_INFOCODE {_header_decimal_literal(message.infocode)}")
         if is_enum_definition(message):
             underlying = C_TYPE_MAP.get(getattr(message, "enum_underlying_type", "uint32") or "uint32", "uint32_t")
             lines.append(f"typedef {underlying} {type_name};")
             for enum_value in sorted(message.enum_values or [], key=lambda value: ((value.order_index or 0), (value.id or 0))):
                 value_macro = to_macro_name(enum_value.name)
-                comment = f" // {enum_value.description}" if enum_value.description else ""
+                comment = f" // {_header_inline_comment(enum_value.description)}" if enum_value.description else ""
                 lines.append(f"#define {value_macro} (({type_name}){enum_value.value}){comment}")
         else:
-            lines.append(f"#define {macro}_PERIOD \"{message.period}\"")
+            lines.append(f"#define {macro}_PERIOD {_header_decimal_literal(message.period, period=True)}")
             lines.append("typedef struct")
             lines.append("{")
             for field in sorted(message.fields, key=lambda f: f.order_index):
