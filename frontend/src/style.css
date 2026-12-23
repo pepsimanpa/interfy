@@ -1436,6 +1436,29 @@ body.message-pane-resizing * { cursor: col-resize !important; }
 .design-message-table thead th { position: sticky; top: 0; z-index: 2; }
 .design-message-table td, .design-message-table th { padding: 7px 8px; font-size: 12px; }
 .design-message-table tbody tr { cursor: pointer; }
+/* Message name and purpose remain single-line without overflowing into the next
+   column. Hovering either truncated value reveals its full text via title. */
+.design-message-table td:nth-child(3),
+.design-message-table td:nth-child(4),
+.message-crud-table td:nth-child(3),
+.message-crud-table td:nth-child(4) {
+  overflow: hidden;
+}
+.message-crud-table td:nth-child(3),
+.message-crud-table td:nth-child(4) {
+  max-width: 190px;
+}
+.message-list-ellipsis {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-list-ellipsis code { white-space: inherit; }
+
 .design-message-table strong { color: #1d4ed8; }
 
 .design-editor-lower { grid-template-rows: auto minmax(0,1fr); }
